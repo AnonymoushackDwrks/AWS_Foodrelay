@@ -74,6 +74,11 @@
 | 2026-12-19 21:48 | Team | `AWS_Foodrelay/tools/merge_check.py` | Created | CLI dry-run merge conflict, role-scope boundary, AWS secret leak, Python syntax, and unittest score checker (0–100) |
 | 2026-12-19 21:48 | Team | `AWS_Foodrelay/tests/test_merge_check.py` | Created | Unit tests for role-scope enforcement and secret detection regex in `merge_check.py` |
 | 2026-12-19 21:49 | Team | `AWS_Foodrelay/.gitignore` | Created | Ignores `__pycache__/`, `*.pyc`, `.env*`, `.aws-sam/`, `samconfig.toml`, OS clutter |
+| 2026-12-19 22:57 | P1-MASTER-1 | `AWS_Foodrelay/server.py` | Updated | Wired all 7 Phase 1 routes (`dispatch`, `offer-respond`, `cancel-request`, `cancel-respond`, `chat`, `audit/verify`, `demand-pulse` with anonymous fallback) + `Idempotency-Key` header replay cache; safe `501` JSON until `#1–#2` merge |
+| 2026-12-19 22:57 | P1-MASTER-1 | `AWS_Foodrelay/tools/merge_check.py` | Updated | Added `--all-prs` (GitHub PR auto-fetch & role inference) and `--json` reporting mode |
+| 2026-12-19 22:57 | P1-MASTER-1 | `AWS_Foodrelay/README.md` | Created | Hackathon-ready README with Mermaid architecture diagram, benchmark table, quick start, Phase 1 API contracts & team workflow |
+| 2026-12-19 22:57 | P1-MASTER-1 | `AWS_Foodrelay/tests/test_master_integration.py` | Created | 4 integration tests covering Phase 1 `501` guards, demand-pulse fallback, stub-engine dispatch, `Idempotency-Key` replay, and role inference |
+| 2026-12-19 22:57 | P1-MASTER-1 | `AWS_Foodrelay/IMPLEMENTATION_PLAN.md` | Updated | Logged P1-MASTER-1 progress (`21/21` tests passing; waiting on teammate PRs `#1–#4`) |
 | 2026-12-19 21:50 | M4 | `AWS_Foodrelay/MASTER_PLAN.md`, `IMPLEMENTATION_PLAN.md`, `TEAM_PHASE_PLAN.md` | Updated | Added User Idea #4 (**Desktop Walk / Map Simulator** playback across views) and User Idea #5 (**Near-Arrival Proximity Notifier** + distinct **Web Audio API GPay-style chimes** per event) to M4 & `ui` phase issues |
 
 ---
@@ -86,5 +91,6 @@
 | `tests/test_server_api.py` | M1 | **2 / 2** | 2026-12-19 15:12 IST |
 | `tests/test_m2_batching.py` | M2 | **5 / 5** | 2026-12-19 15:12 IST |
 | `tests/test_merge_check.py` | Team | **2 / 2** | 2026-12-19 21:49 IST |
+| `tests/test_master_integration.py` | P1-MASTER-1 | **4 / 4** | 2026-12-19 22:57 IST |
 | `tests/test_m2_rules.py` | M2 | Not created yet | — |
 | `tests/test_aws_concurrency.py` | M3 | Not created yet | — |

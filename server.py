@@ -113,23 +113,79 @@ def run_demo_scenario(engine: RelayEngine, lock: threading.Lock, name: str) -> d
     raise RelayError(f"Unknown demo scenario '{name}'.")
 
 
+def _compute_demand_pulse_fallback(engine: RelayEngine) -> list[dict[str, Any]]:
+    """Read-only anonymous Demand Pulse fallback before P1-CORE-2 (#2) merges."""
+    groups: dict[tuple[str, str], dict[str, Any]] = {}
+    for order in engine.orders.values():
+        if order.status != "OPEN":
+            continue
+        key = (order.canteen.strip().lower(), order.location.strip().lower())
+        entry = groups.setdefault(
+            key,
+            {"canteen": order.canteen, "location": order.location, "open_count": 0},
+        )
+        entry["open_count"] += 1
+
+    active_canteens = {s.canteen.strip().lower() for s in engine.sources.values() if s.active}
+    pulse: list[dict[str, Any]] = []
+    for (canteen_key, _), entry in groups.items():
+        if entry["open_count"] >= 2 and canteen_key not in active_canteens:
+            count = entry["open_count"]
+            full_batches = count // 3
+            potential_points = count * 10 + full_batches * 5
+            pulse.append(
+                {
+                    "canteen": entry["canteen"],
+                    "location": entry["location"],
+                    "open_count": count,
+                    "potential_points": potential_points,
+                }
+            )
+    pulse.sort(key=lambda item: (-item["open_count"], item["canteen"], item["location"]))
+    return pulse
+
+
 def make_handler(engine: RelayEngine, lock: threading.Lock, store: StateStore):
+    idempotency_cache: dict[tuple[str, str], tuple[int, dict[str, Any]]] = {}
+
     def persist_locked() -> None:
         ver, _ = store.load()
         store.save(engine.to_snapshot(), expected_version=ver)
+
+    def _call_engine_method(method_name: str, issue_ref: str, *args: Any, **kwargs: Any) -> tuple[bool, Any]:
+        fn = getattr(engine, method_name, None)
+        if not callable(fn):
+            return False, {
+                "ok": False,
+                "error": f"Phase 1 engine method '{method_name}' not merged yet (waiting on {issue_ref}).",
+                "code": "PHASE1_PENDING",
+            }
+        return True, fn(*args, **kwargs)
 
     class FoodRelayHandler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:
             pass
 
-        def _send_json(self, status: int, payload: dict[str, Any]) -> None:
+        def _send_json(self, status: int, payload: dict[str, Any], idempotent_replay: bool = False) -> None:
             raw = json.dumps(payload).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
+            if idempotent_replay:
+                self.send_header("X-Idempotent-Replay", "true")
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
+
+        def _send_cached_or_json(
+            self,
+            status: int,
+            payload: dict[str, Any],
+            cache_key: tuple[str, str] | None = None,
+        ) -> None:
+            if cache_key is not None and 200 <= status < 300:
+                idempotency_cache[cache_key] = (status, payload)
+            self._send_json(status, payload)
 
         def _send_file(self, file_path: Path) -> None:
             if not file_path.is_file():
@@ -192,6 +248,18 @@ def make_handler(engine: RelayEngine, lock: threading.Lock, store: StateStore):
                         ver, _ = store.load()
                         self._send_json(HTTPStatus.OK, {"ok": True, "data": {"version": ver, "snapshot": engine.to_snapshot()}})
                         return
+                    if path == "/api/audit/verify":
+                        ok, result = _call_engine_method("verify_audit_chain", "#2 (P1-CORE-2)")
+                        if not ok:
+                            self._send_json(HTTPStatus.NOT_IMPLEMENTED, result)
+                            return
+                        self._send_json(HTTPStatus.OK, {"ok": True, **result} if isinstance(result, dict) else {"ok": True, "data": result})
+                        return
+                    if path == "/api/demand-pulse":
+                        ok, result = _call_engine_method("get_demand_pulse", "#2 (P1-CORE-2)")
+                        pulse = result if ok else _compute_demand_pulse_fallback(engine)
+                        self._send_json(HTTPStatus.OK, {"ok": True, "data": pulse})
+                        return
             except RelayError as exc:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
                 return
@@ -210,6 +278,15 @@ def make_handler(engine: RelayEngine, lock: threading.Lock, store: StateStore):
                     self._send_json(HTTPStatus.OK, {"ok": True, "data": result})
                     return
 
+                idem_header = (self.headers.get("Idempotency-Key") or "").strip()
+                cache_key = (path, idem_header) if idem_header and path != "/api/reset" else None
+                if cache_key is not None:
+                    with lock:
+                        cached = idempotency_cache.get(cache_key)
+                    if cached is not None:
+                        self._send_json(cached[0], cached[1], idempotent_replay=True)
+                        return
+
                 with lock:
                     if path == "/api/orders":
                         order = engine.create_order(
@@ -222,7 +299,7 @@ def make_handler(engine: RelayEngine, lock: threading.Lock, store: StateStore):
                             canteen=body.get("canteen", DEFAULT_CANTEEN),
                         )
                         persist_locked()
-                        self._send_json(HTTPStatus.CREATED, {"ok": True, "order_id": order.order_id})
+                        self._send_cached_or_json(HTTPStatus.CREATED, {"ok": True, "order_id": order.order_id}, cache_key)
                         return
 
                     if path == "/api/orders/cancel":
@@ -368,9 +445,89 @@ def make_handler(engine: RelayEngine, lock: threading.Lock, store: StateStore):
                         self._send_json(HTTPStatus.OK, {"ok": True, "data": result})
                         return
 
+                    if path == "/api/orders/dispatch":
+                        ok, result = _call_engine_method(
+                            "dispatch_order",
+                            "#1 (P1-CORE-1)",
+                            order_id=body.get("order_id", ""),
+                        )
+                        if not ok:
+                            self._send_json(HTTPStatus.NOT_IMPLEMENTED, result)
+                            return
+                        persist_locked()
+                        payload = result if isinstance(result, dict) else {"order_id": result.order_id, "status": result.status}
+                        self._send_cached_or_json(HTTPStatus.OK, {"ok": True, **payload}, cache_key)
+                        return
+
+                    if path == "/api/orders/offer-respond":
+                        ok, result = _call_engine_method(
+                            "respond_to_offer",
+                            "#1 (P1-CORE-1)",
+                            student_id=body.get("student_id", ""),
+                            order_id=body.get("order_id", ""),
+                            accept=bool(body.get("accept", False)),
+                        )
+                        if not ok:
+                            self._send_json(HTTPStatus.NOT_IMPLEMENTED, result)
+                            return
+                        persist_locked()
+                        payload = result if isinstance(result, dict) else {"order_id": result.order_id, "status": result.status}
+                        self._send_cached_or_json(HTTPStatus.OK, {"ok": True, **payload}, cache_key)
+                        return
+
+                    if path == "/api/orders/cancel-request":
+                        ok, result = _call_engine_method(
+                            "request_mutual_cancel",
+                            "#1 (P1-CORE-1)",
+                            actor_id=body.get("actor_id", ""),
+                            order_id=body.get("order_id", ""),
+                            reason=body.get("reason", ""),
+                        )
+                        if not ok:
+                            self._send_json(HTTPStatus.NOT_IMPLEMENTED, result)
+                            return
+                        persist_locked()
+                        payload = result if isinstance(result, dict) else {"order_id": result.order_id, "status": result.status}
+                        self._send_cached_or_json(HTTPStatus.OK, {"ok": True, **payload}, cache_key)
+                        return
+
+                    if path == "/api/orders/cancel-respond":
+                        ok, result = _call_engine_method(
+                            "respond_mutual_cancel",
+                            "#1 (P1-CORE-1)",
+                            actor_id=body.get("actor_id", ""),
+                            order_id=body.get("order_id", ""),
+                            approve=bool(body.get("approve", False)),
+                            note=body.get("note", ""),
+                        )
+                        if not ok:
+                            self._send_json(HTTPStatus.NOT_IMPLEMENTED, result)
+                            return
+                        persist_locked()
+                        payload = result if isinstance(result, dict) else {"order_id": result.order_id, "status": result.status}
+                        self._send_cached_or_json(HTTPStatus.OK, {"ok": True, **payload}, cache_key)
+                        return
+
+                    if path == "/api/orders/chat":
+                        ok, result = _call_engine_method(
+                            "send_chat_message",
+                            "#2 (P1-CORE-2)",
+                            sender_id=body.get("sender_id", ""),
+                            order_id=body.get("order_id", ""),
+                            text=body.get("text", ""),
+                        )
+                        if not ok:
+                            self._send_json(HTTPStatus.NOT_IMPLEMENTED, result)
+                            return
+                        persist_locked()
+                        payload = result if isinstance(result, dict) else {"data": result}
+                        self._send_cached_or_json(HTTPStatus.OK, {"ok": True, **payload}, cache_key)
+                        return
+
                     if path == "/api/reset":
                         engine.reset()
                         store.clear()
+                        idempotency_cache.clear()
                         persist_locked()
                         self._send_json(HTTPStatus.OK, {"ok": True, "data": {"now_hhmm": engine.get_monitor_view()["now_hhmm"]}})
                         return

@@ -12,7 +12,9 @@ Exit codes:
 from __future__ import annotations
 
 import argparse
+import json
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -208,16 +210,42 @@ def evaluate(base: str, branch: str | None, role: str, skip_tests: bool = False)
     }
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="FoodRelay CLI Merge-Conflict, Role-Scope & Score Checker")
-    parser.add_argument("--base", default="main", help="Base branch to check against (default: main)")
-    parser.add_argument("--branch", default=None, help="Target branch ref (omit to check local working tree)")
-    parser.add_argument("--role", choices=sorted(ROLE_ALLOWED_PREFIXES.keys()), default="master", help="Role owning this branch")
-    parser.add_argument("--skip-tests", action="store_true", help="Skip unittest execution (faster dry-check)")
-    args = parser.parse_args()
+def infer_role_from_branch(branch: str, title: str = "") -> str:
+    text = f"{branch} {title}".lower()
+    if "core" in text or "dispatch" in text or "trust" in text:
+        return "core"
+    if "ui" in text or "map" in text or "chat" in text:
+        return "ui"
+    if "aws" in text or "dynamo" in text or "sam" in text or "bedrock" in text:
+        return "aws"
+    return "master"
 
-    result = evaluate(base=args.base, branch=args.branch, role=args.role, skip_tests=args.skip_tests)
 
+def find_gh_exe() -> str | None:
+    found = shutil.which("gh")
+    if found:
+        return found
+    default_win = Path(r"C:\Program Files\GitHub CLI\gh.exe")
+    if default_win.is_file():
+        return str(default_win)
+    return None
+
+
+def list_open_prs() -> list[dict[str, Any]]:
+    gh = find_gh_exe()
+    if not gh:
+        return []
+    res = run_cmd([gh, "pr", "list", "--state", "open", "--json", "number,title,headRefName,author,isDraft"])
+    if res.returncode != 0 or not res.stdout.strip():
+        return []
+    try:
+        data = json.loads(res.stdout)
+        return data if isinstance(data, list) else []
+    except json.JSONDecodeError:
+        return []
+
+
+def print_result(result: dict[str, Any]) -> None:
     print("=" * 68)
     print(f"FoodRelay Merge Check | Role: {result['role']} | Branch: {result['branch']} -> {result['base']}")
     print("=" * 68)
@@ -241,6 +269,52 @@ def main() -> int:
         for w in result["warnings"]:
             print(f"  [WARN]  {w}")
     print("=" * 68)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="FoodRelay CLI Merge-Conflict, Role-Scope & Score Checker")
+    parser.add_argument("--base", default="main", help="Base branch to check against (default: main)")
+    parser.add_argument("--branch", default=None, help="Target branch ref (omit to check local working tree)")
+    parser.add_argument("--role", choices=sorted(ROLE_ALLOWED_PREFIXES.keys()), default="master", help="Role owning this branch")
+    parser.add_argument("--skip-tests", action="store_true", help="Skip unittest execution (faster dry-check)")
+    parser.add_argument("--all-prs", action="store_true", help="Fetch and check every open GitHub PR via gh CLI")
+    parser.add_argument("--json", action="store_true", help="Emit JSON output")
+    args = parser.parse_args()
+
+    if args.all_prs:
+        run_cmd(["git", "fetch", "--all", "--prune"])
+        prs = list_open_prs()
+        if not prs:
+            payload = {"prs": [], "message": "No open PRs found on GitHub."}
+            if args.json:
+                print(json.dumps(payload, indent=2))
+            else:
+                print("No open PRs found on GitHub.")
+            return 0
+        results = []
+        any_blocked = False
+        for pr in prs:
+            branch_ref = f"origin/{pr['headRefName']}"
+            role = infer_role_from_branch(pr["headRefName"], pr.get("title", ""))
+            res = evaluate(base=args.base, branch=branch_ref, role=role, skip_tests=args.skip_tests)
+            res["pr_number"] = pr["number"]
+            res["pr_title"] = pr["title"]
+            results.append(res)
+            if res["blockers"]:
+                any_blocked = True
+        if args.json:
+            print(json.dumps({"prs": results}, indent=2))
+        else:
+            for res in results:
+                print(f"\nPR #{res['pr_number']}: {res['pr_title']}")
+                print_result(res)
+        return 1 if any_blocked else 0
+
+    result = evaluate(base=args.base, branch=args.branch, role=args.role, skip_tests=args.skip_tests)
+    if args.json:
+        print(json.dumps(result, indent=2))
+    else:
+        print_result(result)
     return 1 if result["blockers"] else 0
 
 
