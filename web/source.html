@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FoodRelay — Source (S)</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span>FoodRelay</span>
+      <span class="role-pill role-source">Source (S)</span>
+    </div>
+    <div class="nav-links">
+      <a href="/">Hub</a>
+      <a href="/source" class="active">Source</a>
+      <a href="/receiver">Receiver</a>
+      <a href="/monitor">Monitor</a>
+    </div>
+    <div class="clock-chip" id="clockChip">--:--</div>
+  </header>
+
+  <main class="container">
+    <div id="toast" class="toast"></div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <label style="margin-bottom:6px;">Playing as Student ID (no login — local test switcher)</label>
+          <div class="student-chips" id="studentChips"></div>
+        </div>
+        <div id="myProfile"></div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <section class="card">
+        <h2>
+          <span>1. Active Canteen Status</span>
+          <span id="activeBadge"></span>
+        </h2>
+        <p class="muted" style="margin-top:0;">
+          Leave time &amp; destination are <strong>optional</strong>. Set capacity <strong>1–3</strong> to test 1R–1S or 3R–1S batching!
+        </p>
+        <form id="sourceForm">
+          <div class="field-grid">
+            <div>
+              <label for="sCanteen">Canteen</label>
+              <input id="sCanteen" value="Main Canteen" placeholder="Main Canteen" />
+            </div>
+            <div>
+              <label for="sContact">Contact Number *</label>
+              <input id="sContact" placeholder="9000000004" required />
+            </div>
+            <div>
+              <label for="sCapacity">Capacity (1–3 orders)</label>
+              <select id="sCapacity">
+                <option value="1">1 order (1R–1S)</option>
+                <option value="2">2 orders (2R–1S)</option>
+                <option value="3" selected>3 orders (3R–1S batch)</option>
+              </select>
+            </div>
+            <div>
+              <label for="sLeave">Approx Leave Time (optional HH:MM)</label>
+              <input id="sLeave" placeholder="20:00" />
+            </div>
+            <div>
+              <label for="sWalk">Walk Mins (optional, default 10)</label>
+              <input id="sWalk" type="number" min="1" placeholder="10" />
+            </div>
+          </div>
+          <div style="margin-top:10px;">
+            <label for="sDest">Destination (optional free text — NO default hostel)</label>
+            <input id="sDest" placeholder="e.g. H3 Gate, Library, AB1..." />
+          </div>
+          <div class="row" style="margin-top:12px;">
+            <button type="submit" class="success" id="btnGoActive">Turn ON / Update Active</button>
+            <button type="button" class="danger" id="btnGoInactive">Turn OFF</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>
+          <span>2. My Accepted / Batch Deliveries</span>
+          <span class="muted" id="slotSummary">0/0 slots</span>
+        </h2>
+        <div id="myCarrierOrders"></div>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2>
+        <span>3. Open Requests (Sorted: Layer 1 Time → Layer 2 Location → Batch Combine)</span>
+        <span class="muted">Only S can accept · Contacts hidden until accept</span>
+      </h2>
+      <div id="openOrdersList"></div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+  <script>
+    let currentStudent = getQueryStudent("ST04");
+    let formSeededFor = null;
+
+    function selectStudent(sid) {
+      currentStudent = sid;
+      formSeededFor = null;
+      const url = new URL(window.location.href);
+      url.searchParams.set("student", sid);
+      history.replaceState({}, "", url);
+      poll();
+    }
+
+    function render(data) {
+      document.getElementById("clockChip").textContent = data.now_hhmm;
+
+      const chipsEl = document.getElementById("studentChips");
+      chipsEl.innerHTML = data.students.map((s) =>
+        `<button type="button" class="student-chip ${s.student_id === currentStudent ? "active" : ""}" onclick="selectStudent('${esc(s.student_id)}')">${esc(s.student_id)} · ${esc(s.honor_score)}%</button>`
+      ).join("");
+
+      document.getElementById("myProfile").innerHTML =
+        `<div class="row">${profileChips(data.me)}</div>`;
+
+      const src = data.active_source;
+      document.getElementById("activeBadge").innerHTML = src
+        ? `<span class="badge tier-good">ACTIVE (${esc(src.source_id)})</span> ${batchBadge(src.batch_id)}`
+        : `<span class="badge tier-low">OFFLINE</span>`;
+      document.getElementById("slotSummary").textContent = src
+        ? `${src.slots_used}/${src.capacity} slots used`
+        : "Offline";
+      document.getElementById("btnGoInactive").disabled = !src;
+
+      if (formSeededFor !== currentStudent) {
+        document.getElementById("sContact").value = data.me.contact_number || "";
+        document.getElementById("sCanteen").value = src ? src.canteen : data.default_canteen;
+        document.getElementById("sCapacity").value = src ? String(src.capacity) : "3";
+        document.getElementById("sLeave").value = src && src.approx_leave_time_hhmm ? src.approx_leave_time_hhmm : "";
+        document.getElementById("sWalk").value = src && src.walk_minutes ? src.walk_minutes : "";
+        document.getElementById("sDest").value = src ? src.destination : "";
+        formSeededFor = currentStudent;
+      }
+
+      const myContainer = document.getElementById("myCarrierOrders");
+      if (!isEditingInside(myContainer)) {
+        if (!data.my_carrier_orders.length) {
+          myContainer.innerHTML = `<p class="muted">No orders accepted yet by ${esc(currentStudent)}.</p>`;
+        } else {
+          myContainer.innerHTML = data.my_carrier_orders.map(renderCarrierOrder).join("");
+          wireCarrierActions(myContainer);
+        }
+      }
+
+      const openContainer = document.getElementById("openOrdersList");
+      if (!data.open_orders.length) {
+        openContainer.innerHTML = `<p class="muted">No open requests available for ${esc(currentStudent)} right now.</p>`;
+      } else {
+        openContainer.innerHTML = data.open_orders.map((o) => {
+          const disabledReason = !src
+            ? "Turn ON Active"
+            : (src.remaining_capacity <= 0
+              ? `Batch Full (${src.slots_used}/${src.capacity})`
+              : (!o.batch_compatible ? "Different drop location" : ""));
+          return `
+            <div class="item-card">
+              <div class="item-head">
+                <div>
+                  <strong>${esc(o.order_id)}</strong> · ${esc(o.food)} → <strong>${esc(o.location)}</strong>
+                  <span class="muted">(${esc(o.canteen)})</span>
+                </div>
+                <div class="row">
+                  ${statusBadge(o.status)}
+                  ${o.can_batch_combine ? `<span class="badge badge-batch">Combines with ${esc(src.batch_id)}</span>` : ""}
+                  ${tierBadge(o.time_tier, o.time_label)}
+                  ${tierBadge(o.loc_tier, o.loc_label)}
+                </div>
+              </div>
+              <div class="kv">
+                <span>Receiver: <strong>${esc(o.receiver_id)}</strong> ${profileChips(o.receiver_profile)}</span>
+                <span>Window: <strong>${esc(o.earliest_delivery_hhmm)}–${esc(o.latest_delivery_hhmm)}</strong></span>
+                <span>Contact: <span class="muted">Hidden until accept</span></span>
+              </div>
+              <div class="row" style="margin-top:8px;">
+                <button class="primary sm" data-accept-order="${esc(o.order_id)}" ${disabledReason ? "disabled" : ""}>
+                  ${disabledReason || "Accept Order"}
+                </button>
+              </div>
+            </div>
+          `;
+        }).join("");
+        openContainer.querySelectorAll("[data-accept-order]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            try {
+              const res = await apiPost("/api/orders/accept", { student_id: currentStudent, order_id: btn.dataset.acceptOrder });
+              showToast(`Accepted ${btn.dataset.acceptOrder} into Batch ${res.batch_id}!`);
+              poll();
+            } catch (err) { showToast(err.message, true); }
+          });
+        });
+      }
+    }
+
+    function renderCarrierOrder(o) {
+      const delayBanner = o.kitchen_delay_note
+        ? `<div class="delay-note">⏱ Kitchen delay until <strong>${esc(o.kitchen_delayed_until_hhmm)}</strong>: ${esc(o.kitchen_delay_note)}</div>`
+        : "";
+      let controls = "";
+      if (o.status === "ACCEPTED") {
+        controls = `
+          <div class="divider"></div>
+          <div class="muted" style="margin-bottom:6px;">
+            ${o.expected_bill_time_hhmm
+              ? `Expected bill time set to <strong>${esc(o.expected_bill_time_hhmm)}</strong> (buffer satisfied; R can still cancel before billing).`
+              : `⚠️ <strong>5-min anti-spam buffer until ${esc(o.buffer_deadline_hhmm)}</strong> — set expected bill time OR mark billed before then!`}
+          </div>
+          <div class="field-grid">
+            <div>
+              <label>Option 1: Expected Bill Time (HH:MM)</label>
+              <div class="row">
+                <input data-exp-bill-input="${esc(o.order_id)}" placeholder="e.g. 20:15" value="${esc(o.expected_bill_time_hhmm || "")}" style="flex:1;" />
+                <button class="sm" data-set-exp-bill="${esc(o.order_id)}">Save</button>
+              </div>
+            </div>
+            <div>
+              <label>Option 2: Mark Billed + Expected Delivery (HH:MM)</label>
+              <div class="row">
+                <input data-bill-eta-input="${esc(o.order_id)}" placeholder="e.g. 20:25" style="flex:1;" />
+                <input data-bill-ref-input="${esc(o.order_id)}" placeholder="Bill ref (opt)" style="width:105px;" />
+                <button class="warn sm" data-mark-billed="${esc(o.order_id)}">Mark Billed</button>
+              </div>
+            </div>
+          </div>
+          <div class="row" style="margin-top:8px;">
+            <button class="danger sm" data-withdraw="${esc(o.order_id)}">Withdraw (Before Billing)</button>
+          </div>
+        `;
+      } else if (o.status === "BILLED" || o.status === "DELIVERING") {
+        controls = `
+          <div class="divider"></div>
+          <div class="lock-note" style="margin-bottom:8px;">
+            🔒 Billed (${esc(o.bill_ref)}) · Expected delivery <strong>${esc(o.expected_delivery_time_hhmm)}</strong> — Cancel/withdraw LOCKED.
+          </div>
+          <div class="row">
+            ${o.status === "BILLED" ? `<button class="primary sm" data-delivering="${esc(o.order_id)}">Collected / Delivering</button>` : ""}
+            <input data-otp-input="${esc(o.order_id)}" placeholder="R's 4-digit OTP" maxlength="4" style="width:140px;" />
+            <button class="success sm" data-verify-otp="${esc(o.order_id)}">Verify OTP</button>
+            <button class="danger sm" data-withdraw="${esc(o.order_id)}">Try Withdraw</button>
+            <button class="warn sm" data-report-issue="${esc(o.order_id)}">Report Issue</button>
+          </div>
+        `;
+      } else if (o.status === "MANUAL_REVIEW") {
+        controls = `
+          <div class="divider"></div>
+          <div class="delay-note">⚠️ Under Coordinator Manual Review: ${esc(o.review_reason)} (no auto-reassignment)</div>
+        `;
+      } else if (o.status === "DELIVERED") {
+        controls = `
+          <div class="divider"></div>
+          <div class="row">
+            <span class="muted">OTP verified at ${esc(o.delivered_at_hhmm)} (+10 pts). Rate Receiver ${esc(o.receiver_id)}:</span>
+            ${ratingButtons(o.order_id, o.s_rated_r)}
+          </div>
+        `;
+      }
+
+      return `
+        <div class="item-card">
+          <div class="item-head">
+            <div><strong>${esc(o.order_id)}</strong> ${batchBadge(o.batch_id)} · ${esc(o.food)} → <strong>${esc(o.location)}</strong></div>
+            ${statusBadge(o.status)}
+          </div>
+          <div class="kv">
+            <span>Receiver: <strong>${esc(o.receiver_id)}</strong> ${profileChips(o.receiver_profile)}</span>
+            <span>R Phone: <strong class="mono">${esc(o.receiver_contact || "Hidden")}</strong></span>
+            <span>Window: <strong>${esc(o.earliest_delivery_hhmm)}–${esc(o.latest_delivery_hhmm)}</strong></span>
+          </div>
+          ${delayBanner}
+          ${controls}
+        </div>
+      `;
+    }
+
+    function wireCarrierActions(container) {
+      container.querySelectorAll("[data-set-exp-bill]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const oid = btn.dataset.setExpBill;
+          const val = container.querySelector(`[data-exp-bill-input="${oid}"]`).value;
+          try {
+            await apiPost("/api/orders/expected-bill", { student_id: currentStudent, order_id: oid, expected_bill_time: val });
+            showToast(`Saved expected bill time ${val} for ${oid}.`);
+            poll();
+          } catch (err) { showToast(err.message, true); }
+        });
+      });
+      container.querySelectorAll("[data-mark-billed]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const oid = btn.dataset.markBilled;
+          const eta = container.querySelector(`[data-bill-eta-input="${oid}"]`).value;
+          const ref = container.querySelector(`[data-bill-ref-input="${oid}"]`).value;
+          try {
+            await apiPost("/api/orders/bill", { student_id: currentStudent, order_id: oid, expected_delivery_time: eta, bill_ref: ref });
+            showToast(`${oid} marked BILLED! Cancel/withdraw is now locked.`);
+            poll();
+          } catch (err) { showToast(err.message, true); }
+        });
+      });
+      container.querySelectorAll("[data-withdraw]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const oid = btn.dataset.withdraw;
+          try {
+            await apiPost("/api/orders/withdraw", { student_id: currentStudent, order_id: oid });
+            showToast(`Withdrew from ${oid}. Sibling orders unaffected.`);
+            poll();
+          } catch (err) { showToast(err.message, true); }
+        });
+      });
+      container.querySelectorAll("[data-delivering]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const oid = btn.dataset.delivering;
+          try {
+            await apiPost("/api/orders/delivering", { student_id: currentStudent, order_id: oid });
+            showToast(`${oid} is now DELIVERING.`);
+            poll();
+          } catch (err) { showToast(err.message, true); }
+        });
+      });
+      container.querySelectorAll("[data-verify-otp]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const oid = btn.dataset.verifyOtp;
+          const otp = container.querySelector(`[data-otp-input="${oid}"]`).value;
+          try {
+            await apiPost("/api/orders/verify-otp", { student_id: currentStudent, order_id: oid, otp });
+            showToast(`OTP verified! ${oid} DELIVERED (+10 non-cash pts).`);
+            poll();
+          } catch (err) { showToast(err.message, true); }
+        });
+      });
+      container.querySelectorAll("[data-report-issue]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const oid = btn.dataset.reportIssue;
+          const reason = prompt("Reason for manual review (e.g. spilled drink / missed handoff):", "Carrier unable to complete handoff");
+          if (!reason) return;
+          try {
+            await apiPost("/api/orders/report-issue", { actor_id: currentStudent, order_id: oid, reason });
+            showToast(`${oid} escalated to MANUAL_REVIEW.`);
+            poll();
+          } catch (err) { showToast(err.message, true); }
+        });
+      });
+      container.querySelectorAll("[data-rate-order]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          try {
+            await apiPost("/api/orders/rate", {
+              rater_id: currentStudent,
+              order_id: btn.dataset.rateOrder,
+              stars: Number(btn.dataset.stars),
+            });
+            showToast(`Submitted ${btn.dataset.stars}★ rating.`);
+            poll();
+          } catch (err) { showToast(err.message, true); }
+        });
+      });
+    }
+
+    document.getElementById("sourceForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await apiPost("/api/source/status", {
+          student_id: currentStudent,
+          active: true,
+          canteen: document.getElementById("sCanteen").value,
+          contact_number: document.getElementById("sContact").value,
+          capacity: Number(document.getElementById("sCapacity").value),
+          approx_leave_time: document.getElementById("sLeave").value,
+          walk_minutes: document.getElementById("sWalk").value,
+          destination: document.getElementById("sDest").value,
+        });
+        showToast(`${currentStudent} is now ACTIVE at canteen.`);
+        poll();
+      } catch (err) { showToast(err.message, true); }
+    });
+
+    document.getElementById("btnGoInactive").addEventListener("click", async () => {
+      try {
+        await apiPost("/api/source/status", { student_id: currentStudent, active: false });
+        showToast(`${currentStudent} turned OFF.`);
+        poll();
+      } catch (err) { showToast(err.message, true); }
+    });
+
+    async function poll() {
+      try {
+        const data = await apiGet(`/api/view/source?student_id=${encodeURIComponent(currentStudent)}`);
+        render(data);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+    poll();
+    setInterval(poll, 1000);
+  </script>
+</body>
+</html>

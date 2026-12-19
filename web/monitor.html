@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FoodRelay — Interaction Monitor</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span>FoodRelay</span>
+      <span class="role-pill role-monitor">M2 Monitor &amp; Scenarios</span>
+    </div>
+    <div class="nav-links">
+      <a href="/">Hub</a>
+      <a href="/source">Source</a>
+      <a href="/receiver">Receiver</a>
+      <a href="/monitor" class="active">Monitor</a>
+    </div>
+    <div class="clock-chip" id="clockChip">--:--</div>
+  </header>
+
+  <main class="container">
+    <div id="toast" class="toast"></div>
+
+    <section class="card">
+      <div class="row" style="justify-content:space-between;">
+        <div class="row">
+          <span class="muted"><strong>Virtual Clock:</strong></span>
+          <button class="sm" data-adv="1">+1m</button>
+          <button class="sm" data-adv="2">+2m</button>
+          <button class="sm" data-adv="5">+5m</button>
+          <button class="sm" data-adv="10">+10m</button>
+          <button class="sm" data-adv="30">+30m</button>
+          <input id="jumpInput" placeholder="HH:MM" style="width:82px; padding:4px 8px;" />
+          <button class="primary sm" id="btnJump">Jump</button>
+        </div>
+        <button class="danger sm" id="btnReset">Reset Session</button>
+      </div>
+      <div class="divider"></div>
+      <div class="row">
+        <span class="muted"><strong>1-Click Demo Scenarios:</strong></span>
+        <button class="primary sm" data-scenario="batch_3r_1s">3R–1S Batch Demo</button>
+        <button class="warn sm" data-scenario="buffer_timeout">5-Min Buffer Timeout</button>
+        <button class="sm" data-scenario="billing_lock">Billing Cancel Lock</button>
+        <button class="success sm" data-scenario="race_accept">Concurrent Double-Accept Race</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>
+        <span>Honor Score &amp; Points Board (Privacy-Safe)</span>
+        <span class="muted">Honor % = (completed + 3) / (completed + faults + 3) · Non-cash points · Raw order counts hidden</span>
+      </h2>
+      <div class="row" id="honorBoard"></div>
+    </section>
+
+    <section class="card" id="reviewCard" style="display:none;">
+      <h2><span>Coordinator Manual Review Queue</span><span class="badge badge-manual_review" id="reviewCount">0</span></h2>
+      <div id="reviewQueue"></div>
+    </section>
+
+    <div class="grid-2">
+      <section class="card">
+        <h2><span>All Source Listings</span><span class="muted" id="srcCount">0</span></h2>
+        <div id="sourcesTable"></div>
+      </section>
+
+      <section class="card">
+        <h2><span>Batches (3R–1S)</span><span class="muted" id="batchCount">0</span></h2>
+        <div id="batchesTable"></div>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2><span>All Orders (Tester View + Quick Kitchen Delay)</span><span class="muted" id="ordCount">0</span></h2>
+      <div id="ordersTable"></div>
+    </section>
+
+    <div class="grid-2">
+      <section class="card">
+        <h2><span>Append-Only Rewards Ledger (Non-Cash Points)</span><span class="muted">Idempotent event_id</span></h2>
+        <div id="rewardsTable"></div>
+      </section>
+
+      <section class="card">
+        <h2><span>Live Interaction &amp; Audit Timeline</span><span class="muted">Transitions &amp; blocked attempts</span></h2>
+        <div id="eventsTable"></div>
+      </section>
+    </div>
+  </main>
+
+  <script src="/static/app.js"></script>
+  <script>
+    function render(data) {
+      document.getElementById("clockChip").textContent = data.now_hhmm;
+      document.getElementById("srcCount").textContent = `${data.sources.length} total`;
+      document.getElementById("batchCount").textContent = `${data.batches.length} total`;
+      document.getElementById("ordCount").textContent = `${data.orders.length} total`;
+
+      document.getElementById("honorBoard").innerHTML = data.students.map((s) => `
+        <div class="item-card" style="margin:0; min-width:165px; flex:1;">
+          <div style="font-weight:700; margin-bottom:4px;">${esc(s.student_id)}</div>
+          <div class="row">${profileChips(s)}</div>
+        </div>
+      `).join("");
+
+      const reviews = data.orders.filter((o) => o.status === "MANUAL_REVIEW");
+      const reviewCard = document.getElementById("reviewCard");
+      reviewCard.style.display = reviews.length ? "block" : "none";
+      document.getElementById("reviewCount").textContent = `${reviews.length} pending`;
+      document.getElementById("reviewQueue").innerHTML = reviews.map((o) => `
+        <div class="item-card">
+          <div class="item-head">
+            <div><strong>${esc(o.order_id)}</strong> ${batchBadge(o.batch_id)} · ${esc(o.receiver_id)} → ${esc(o.carrier_id)} · ${esc(o.review_reason)}</div>
+            <div class="row">
+              <button class="success sm" data-resolve="${esc(o.order_id)}" data-outcome="DELIVERED">Resolve: Delivered</button>
+              <button class="danger sm" data-resolve="${esc(o.order_id)}" data-outcome="CANCELLED">Resolve: Cancelled</button>
+            </div>
+          </div>
+        </div>
+      `).join("");
+      document.querySelectorAll("[data-resolve]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          try {
+            await apiPost("/api/orders/resolve-review", {
+              order_id: btn.dataset.resolve,
+              outcome: btn.dataset.outcome,
+              resolution_note: `Coordinator marked ${btn.dataset.outcome}`,
+            });
+            showToast(`Resolved ${btn.dataset.resolve} → ${btn.dataset.outcome}.`);
+            poll();
+          } catch (err) { showToast(err.message, true); }
+        });
+      });
+
+      document.getElementById("sourcesTable").innerHTML = data.sources.length
+        ? `<table>
+            <thead><tr><th>ID</th><th>Student</th><th>Status</th><th>Cap</th><th>Batch</th><th>Leave/ETA</th><th>Dest</th></tr></thead>
+            <tbody>
+              ${data.sources.map((s) => `
+                <tr>
+                  <td class="mono">${esc(s.source_id)}</td>
+                  <td><strong>${esc(s.student_id)}</strong></td>
+                  <td>${s.active ? `<span class="badge tier-good">ON</span>` : `<span class="badge tier-low">OFF</span>`}</td>
+                  <td class="mono">${esc(s.slots_used)}/${esc(s.capacity)}</td>
+                  <td class="mono">${esc(s.batch_id || "—")}</td>
+                  <td class="mono">${esc(s.approx_leave_time_hhmm || "—")}/${esc(s.estimated_eta_hhmm || "—")}</td>
+                  <td>${esc(s.destination || "Any")}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>`
+        : `<p class="muted">No source listings yet.</p>`;
+
+      document.getElementById("batchesTable").innerHTML = data.batches.length
+        ? `<table>
+            <thead><tr><th>Batch</th><th>Carrier</th><th>Drop</th><th>Orders</th></tr></thead>
+            <tbody>
+              ${data.batches.map((b) => `
+                <tr>
+                  <td class="mono"><strong>${esc(b.batch_id)}</strong></td>
+                  <td>${esc(b.carrier_id)} (${esc(b.source_id)})</td>
+                  <td>${esc(b.shared_location)}</td>
+                  <td class="mono">${esc(b.order_ids.join(", "))}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>`
+        : `<p class="muted">No batches created yet. Try "3R–1S Batch Demo" above!</p>`;
+
+      document.getElementById("ordersTable").innerHTML = data.orders.length
+        ? `<table>
+            <thead><tr><th>ID / Batch</th><th>R → S</th><th>Food / Dest</th><th>Status</th><th>Bill / ETA</th><th>OTP</th><th>Test</th></tr></thead>
+            <tbody>
+              ${data.orders.map((o) => `
+                <tr>
+                  <td class="mono">${esc(o.order_id)} ${batchBadge(o.batch_id)}</td>
+                  <td>${esc(o.receiver_id)} → <strong>${esc(o.carrier_id || "—")}</strong></td>
+                  <td>${esc(o.food)}<br><span class="muted">${esc(o.location)} (${esc(o.earliest_delivery_hhmm)}–${esc(o.latest_delivery_hhmm)})</span>${o.kitchen_delay_note ? `<br><span class="badge tier-mid">Delay → ${esc(o.kitchen_delayed_until_hhmm)}</span>` : ""}</td>
+                  <td>${statusBadge(o.status)}</td>
+                  <td class="mono">${o.expected_bill_time_hhmm ? `B:${esc(o.expected_bill_time_hhmm)}` : "—"}<br>${o.expected_delivery_time_hhmm ? `D:${esc(o.expected_delivery_time_hhmm)}` : (o.buffer_deadline_hhmm && o.status === "ACCEPTED" ? `Buf:${esc(o.buffer_deadline_hhmm)}` : "—")}</td>
+                  <td class="mono">${esc(o.otp || "—")}</td>
+                  <td>${["OPEN","ACCEPTED","BILLED"].includes(o.status) ? `<button class="sm" data-delay="${esc(o.order_id)}">Delay</button>` : "—"}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>`
+        : `<p class="muted">No orders yet.</p>`;
+
+      document.querySelectorAll("[data-delay]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const t = prompt("New kitchen ready time (HH:MM):", "20:20");
+          if (!t) return;
+          try {
+            await apiPost("/api/orders/kitchen-delay", { order_id: btn.dataset.delay, new_ready_time: t, note: "Kitchen rush delay" });
+            showToast(`Flagged delay on ${btn.dataset.delay} until ${t}.`);
+            poll();
+          } catch (err) { showToast(err.message, true); }
+        });
+      });
+
+      document.getElementById("rewardsTable").innerHTML = data.rewards_ledger.length
+        ? `<table>
+            <thead><tr><th>Event ID</th><th>Student</th><th>Pts</th><th>Reason</th></tr></thead>
+            <tbody>
+              ${data.rewards_ledger.map((r) => `
+                <tr>
+                  <td class="mono">${esc(r.event_id)}</td>
+                  <td><strong>${esc(r.student_id)}</strong></td>
+                  <td class="mono">+${esc(r.points)}</td>
+                  <td>${esc(r.reason)}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>`
+        : `<p class="muted">No rewards credited yet. Complete deliveries via OTP (+10 pts, +5 bonus for batch of 3).</p>`;
+
+      document.getElementById("eventsTable").innerHTML = data.events.length
+        ? `<table>
+            <thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Details</th></tr></thead>
+            <tbody>
+              ${data.events.map((ev) => `
+                <tr class="${ev.ok ? "event-ok" : "event-fail"}">
+                  <td class="mono">${esc(ev.time_hhmm)}</td>
+                  <td><strong>${esc(ev.actor)}</strong></td>
+                  <td class="mono">${ev.ok ? "" : "❌ "}${esc(ev.action)}</td>
+                  <td>${esc(ev.message)}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>`
+        : `<p class="muted">No events yet.</p>`;
+    }
+
+    document.querySelectorAll("[data-adv]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          const res = await apiPost("/api/clock/advance", { minutes: Number(btn.dataset.adv) });
+          const n = res.data.triggered.length;
+          showToast(`Clock → ${res.data.now_hhmm}${n ? ` (${n} auto-event(s) triggered!)` : ""}`);
+          poll();
+        } catch (err) { showToast(err.message, true); }
+      });
+    });
+
+    document.querySelectorAll("[data-scenario]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          const res = await apiPost("/api/demo/scenario", { scenario: btn.dataset.scenario });
+          showToast(res.data.message);
+          poll();
+        } catch (err) { showToast(err.message, true); }
+      });
+    });
+
+    document.getElementById("btnJump").addEventListener("click", async () => {
+      try {
+        const res = await apiPost("/api/clock/jump", { time: document.getElementById("jumpInput").value });
+        showToast(`Clock jumped to ${res.data.now_hhmm}`);
+        poll();
+      } catch (err) { showToast(err.message, true); }
+    });
+
+    document.getElementById("btnReset").addEventListener("click", async () => {
+      if (!confirm("Reset entire session back to 19:50 and clear all orders/sources/batches/rewards?")) return;
+      try {
+        await apiPost("/api/reset", {});
+        showToast("Session reset to 19:50.");
+        poll();
+      } catch (err) { showToast(err.message, true); }
+    });
+
+    async function poll() {
+      try {
+        const data = await apiGet("/api/view/monitor");
+        render(data);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+    poll();
+    setInterval(poll, 1000);
+  </script>
+</body>
+</html>

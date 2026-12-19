@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FoodRelay — Receiver (R)</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span>FoodRelay</span>
+      <span class="role-pill role-receiver">Receiver (R)</span>
+    </div>
+    <div class="nav-links">
+      <a href="/">Hub</a>
+      <a href="/source">Source</a>
+      <a href="/receiver" class="active">Receiver</a>
+      <a href="/monitor">Monitor</a>
+    </div>
+    <div class="clock-chip" id="clockChip">--:--</div>
+  </header>
+
+  <main class="container">
+    <div id="toast" class="toast"></div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <label style="margin-bottom:6px;">Playing as Student ID (no login — local test switcher)</label>
+          <div class="student-chips" id="studentChips"></div>
+        </div>
+        <div id="myProfile"></div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <section class="card">
+        <h2><span>1. Place a Food Request</span></h2>
+        <p class="muted" style="margin-top:0;">
+          Enter your <strong>real destination</strong> (no default hostel). You can view active sources,
+          but <strong>only S can accept</strong>.
+        </p>
+        <form id="orderForm">
+          <div class="field-grid">
+            <div>
+              <label for="rFood">Food Item *</label>
+              <input id="rFood" placeholder="e.g. Pasta" required />
+            </div>
+            <div>
+              <label for="rLocation">Real Destination * (free text)</label>
+              <input id="rLocation" placeholder="e.g. H3 Gate, Library..." required />
+            </div>
+            <div>
+              <label for="rEarliest">Earliest Delivery * (HH:MM)</label>
+              <input id="rEarliest" placeholder="20:05" required />
+            </div>
+            <div>
+              <label for="rLatest">Latest Delivery * (HH:MM)</label>
+              <input id="rLatest" placeholder="20:25" required />
+            </div>
+            <div>
+              <label for="rCanteen">Canteen</label>
+              <input id="rCanteen" value="Main Canteen" placeholder="Main Canteen" />
+            </div>
+            <div>
+              <label for="rContact">Contact Number *</label>
+              <input id="rContact" placeholder="9000000001" required />
+            </div>
+          </div>
+          <div class="row" style="margin-top:12px;">
+            <button type="submit" class="primary">Submit Request</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>
+          <span>2. Active Sources at Canteen</span>
+          <span class="muted">View only (S chooses to accept)</span>
+        </h2>
+        <div id="activeSourcesList"></div>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2>
+        <span>3. My Requests &amp; Live Tracking</span>
+        <span class="muted">OTP visible only to R · Cancel locked after billing</span>
+      </h2>
+      <div id="myOrdersList"></div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+  <script>
+    let currentStudent = getQueryStudent("ST01");
+    let contactSeededFor = null;
+
+    function selectStudent(sid) {
+      currentStudent = sid;
+      contactSeededFor = null;
+      const url = new URL(window.location.href);
+      url.searchParams.set("student", sid);
+      history.replaceState({}, "", url);
+      poll();
+    }
+
+    function render(data) {
+      document.getElementById("clockChip").textContent = data.now_hhmm;
+
+      document.getElementById("studentChips").innerHTML = data.students.map((s) =>
+        `<button type="button" class="student-chip ${s.student_id === currentStudent ? "active" : ""}" onclick="selectStudent('${esc(s.student_id)}')">${esc(s.student_id)} · ${esc(s.honor_score)}%</button>`
+      ).join("");
+
+      document.getElementById("myProfile").innerHTML =
+        `<div class="row">${profileChips(data.me)}</div>`;
+
+      if (contactSeededFor !== currentStudent) {
+        document.getElementById("rContact").value = data.me.contact_number || "";
+        contactSeededFor = currentStudent;
+      }
+
+      const srcEl = document.getElementById("activeSourcesList");
+      if (!data.active_sources.length) {
+        srcEl.innerHTML = `<p class="muted">No other students are currently active at a canteen.</p>`;
+      } else {
+        srcEl.innerHTML = data.active_sources.map((s) => `
+          <div class="item-card">
+            <div class="item-head">
+              <div><strong>${esc(s.student_id)}</strong> <span class="muted">(${esc(s.source_id)} · ${esc(s.canteen)})</span> ${batchBadge(s.batch_id)}</div>
+              <div class="row">${profileChips(s)} <span class="badge ${s.remaining_capacity > 0 ? "tier-good" : "tier-mid"}">${esc(s.slots_used)}/${esc(s.capacity)} slots</span></div>
+            </div>
+            <div class="kv">
+              <span>Leave: <strong>${esc(s.approx_leave_time_hhmm || "Flexible")}</strong></span>
+              <span>ETA: <strong>${esc(s.estimated_eta_hhmm || "—")}</strong></span>
+              <span>Dest: <strong>${esc(s.destination || "Any")}</strong></span>
+              <span>Phone: <span class="muted">Hidden until accept</span></span>
+            </div>
+          </div>
+        `).join("");
+      }
+
+      const ordEl = document.getElementById("myOrdersList");
+      if (!data.my_orders.length) {
+        ordEl.innerHTML = `<p class="muted">No orders placed yet by ${esc(currentStudent)}.</p>`;
+      } else {
+        ordEl.innerHTML = data.my_orders.map(renderMyOrder).join("");
+        ordEl.querySelectorAll("[data-cancel-order]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            try {
+              await apiPost("/api/orders/cancel", { receiver_id: currentStudent, order_id: btn.dataset.cancelOrder });
+              showToast(`Cancelled ${btn.dataset.cancelOrder}.`);
+              poll();
+            } catch (err) { showToast(err.message, true); }
+          });
+        });
+        ordEl.querySelectorAll("[data-rate-order]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            try {
+              await apiPost("/api/orders/rate", {
+                rater_id: currentStudent,
+                order_id: btn.dataset.rateOrder,
+                stars: Number(btn.dataset.stars),
+              });
+              showToast(`Submitted ${btn.dataset.stars}★ rating.`);
+              poll();
+            } catch (err) { showToast(err.message, true); }
+          });
+        });
+      }
+    }
+
+    function renderMyOrder(o) {
+      const delayBanner = o.kitchen_delay_note
+        ? `<div class="delay-note">⏱ Kitchen delay until <strong>${esc(o.kitchen_delayed_until_hhmm)}</strong>: ${esc(o.kitchen_delay_note)}</div>`
+        : "";
+      let detail = "";
+      if (o.status === "OPEN") {
+        const rankedHtml = o.ranked_sources && o.ranked_sources.length
+          ? o.ranked_sources.map((s, idx) => `
+              <div class="kv" style="margin:3px 0;">
+                <span>#${idx + 1} <strong>${esc(s.student_id)}</strong> (${esc(s.source_id)})</span>
+                ${profileChips(s)}
+                ${s.can_batch_combine ? `<span class="badge badge-batch">Batch ${esc(s.batch_id)}</span>` : ""}
+                ${tierBadge(s.time_tier, s.time_label)}
+                ${tierBadge(s.loc_tier, s.loc_label)}
+              </div>
+            `).join("")
+          : `<span class="muted">Waiting for an active source at ${esc(o.canteen)}.</span>`;
+        detail = `
+          <div class="divider"></div>
+          <div class="muted" style="margin-bottom:4px;">Ranked eligible sources (Layer 1 Time → Layer 2 Location → Batch Combine):</div>
+          ${rankedHtml}
+          <div class="row" style="margin-top:8px;">
+            <button class="danger sm" data-cancel-order="${esc(o.order_id)}">Cancel Order</button>
+          </div>
+        `;
+      } else if (o.status === "ACCEPTED") {
+        detail = `
+          <div class="divider"></div>
+          <div class="kv">
+            <span>Carrier: <strong>${esc(o.carrier_id)}</strong> ${profileChips(o.carrier_profile)}</span>
+            <span>S Phone: <strong class="mono">${esc(o.carrier_contact || "—")}</strong></span>
+            <span>5-min buffer: <strong>${o.expected_bill_time_hhmm ? `OK (bill ~${esc(o.expected_bill_time_hhmm)})` : `until ${esc(o.buffer_deadline_hhmm)}`}</strong></span>
+          </div>
+          <div class="row" style="justify-content:space-between; margin-top:8px;">
+            <div>
+              <div class="muted">Private OTP (share with ${esc(o.carrier_id)} ONLY upon handoff):</div>
+              <span class="otp-box">${esc(o.otp)}</span>
+            </div>
+            <button class="danger sm" data-cancel-order="${esc(o.order_id)}">Cancel (Before Billing)</button>
+          </div>
+        `;
+      } else if (o.status === "BILLED" || o.status === "DELIVERING") {
+        detail = `
+          <div class="divider"></div>
+          <div class="lock-note" style="margin-bottom:8px;">
+            🔒 Billed (${esc(o.bill_ref)}) · Expected delivery <strong>${esc(o.expected_delivery_time_hhmm)}</strong> — Nobody can cancel after billing.
+          </div>
+          <div class="kv">
+            <span>Carrier: <strong>${esc(o.carrier_id)}</strong> ${profileChips(o.carrier_profile)}</span>
+            <span>S Phone: <strong class="mono">${esc(o.carrier_contact || "—")}</strong></span>
+          </div>
+          <div class="row" style="justify-content:space-between; margin-top:8px;">
+            <div>
+              <div class="muted">Private OTP (share with ${esc(o.carrier_id)} at delivery):</div>
+              <span class="otp-box">${esc(o.otp)}</span>
+            </div>
+            <button class="danger sm" data-cancel-order="${esc(o.order_id)}">Try Cancel (Test Block)</button>
+          </div>
+        `;
+      } else if (o.status === "MANUAL_REVIEW") {
+        detail = `
+          <div class="divider"></div>
+          <div class="delay-note">⚠️ Under Coordinator Manual Review: ${esc(o.review_reason)}</div>
+        `;
+      } else if (o.status === "DELIVERED") {
+        detail = `
+          <div class="divider"></div>
+          <div class="row">
+            <span class="muted">Delivered at ${esc(o.delivered_at_hhmm)} by <strong>${esc(o.carrier_id)}</strong>. Rate Source:</span>
+            ${ratingButtons(o.order_id, o.r_rated_s)}
+          </div>
+        `;
+      }
+
+      return `
+        <div class="item-card">
+          <div class="item-head">
+            <div>
+              <strong>${esc(o.order_id)}</strong> ${batchBadge(o.batch_id)} · ${esc(o.food)} → <strong>${esc(o.location)}</strong>
+              <span class="muted">(${esc(o.canteen)})</span>
+            </div>
+            ${statusBadge(o.status)}
+          </div>
+          <div class="kv">
+            <span>Window: <strong>${esc(o.earliest_delivery_hhmm)}–${esc(o.latest_delivery_hhmm)}</strong></span>
+            <span>Created: <strong>${esc(o.created_at_hhmm)}</strong></span>
+            ${o.expected_bill_time_hhmm ? `<span>Exp. Bill: <strong>${esc(o.expected_bill_time_hhmm)}</strong></span>` : ""}
+            ${o.expected_delivery_time_hhmm ? `<span>Exp. Delivery: <strong>${esc(o.expected_delivery_time_hhmm)}</strong></span>` : ""}
+          </div>
+          ${delayBanner}
+          ${detail}
+        </div>
+      `;
+    }
+
+    document.getElementById("orderForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const res = await apiPost("/api/orders", {
+          receiver_id: currentStudent,
+          food: document.getElementById("rFood").value,
+          location: document.getElementById("rLocation").value,
+          earliest_delivery: document.getElementById("rEarliest").value,
+          latest_delivery: document.getElementById("rLatest").value,
+          canteen: document.getElementById("rCanteen").value,
+          contact_number: document.getElementById("rContact").value,
+        });
+        showToast(`Order ${res.order_id} created! Waiting for an active source to accept.`);
+        document.getElementById("rFood").value = "";
+        poll();
+      } catch (err) { showToast(err.message, true); }
+    });
+
+    async function poll() {
+      try {
+        const data = await apiGet(`/api/view/receiver?student_id=${encodeURIComponent(currentStudent)}`);
+        render(data);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+    poll();
+    setInterval(poll, 1000);
+  </script>
+</body>
+</html>

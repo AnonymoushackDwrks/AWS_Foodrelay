@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FoodRelay M1 — 3-Page Simulator Hub</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span>FoodRelay M1</span>
+      <span class="role-pill role-monitor">M2 · 1R–1S &amp; 3R–1S Simulator</span>
+    </div>
+    <div class="clock-chip" id="clockChip">--:--</div>
+  </header>
+
+  <main class="container">
+    <div class="card">
+      <h2>Open 3 Pages Side-by-Side (All Synced Live!)</h2>
+      <p class="muted" style="margin:0;">
+        Every tab shares the <strong>same single in-memory session</strong> and auto-refreshes every 1 second.
+        Open all 3 links in separate browser tabs/windows to test the complete Source ↔ Receiver interaction,
+        5-min anti-spam buffer, expected bill time, billing lock, OTP handoff, Honor Score %, and mutual ratings.
+      </p>
+    </div>
+
+    <div class="grid-3">
+      <a class="hub-card" href="/source?student=ST04" target="_blank" rel="noopener">
+        <span class="role-pill role-source">Page 1 · Source (S)</span>
+        <h3>Carrier at Canteen</h3>
+        <p class="muted">
+          Turn ON active status at the canteen (optional leave time &amp; destination), see Layer-1 Time + Layer-2 Location ranked requests,
+          accept 1 order, set expected bill time, mark billed + delivery ETA, enter R's OTP, withdraw before billing, and rate R.
+        </p>
+      </a>
+
+      <a class="hub-card" href="/receiver?student=ST01" target="_blank" rel="noopener">
+        <span class="role-pill role-receiver">Page 2 · Receiver (R)</span>
+        <h3>Student Ordering Food</h3>
+        <p class="muted">
+          Create a request with food, free-text destination (no default hostel), delivery window &amp; contact number.
+          See ranked active sources, live bill/delivery times, private 4-digit OTP, cancel before billing (blocked after!), and rate S.
+        </p>
+      </a>
+
+      <a class="hub-card" href="/monitor" target="_blank" rel="noopener">
+        <span class="role-pill role-monitor">Page 3 · Interaction Monitor</span>
+        <h3>How Interaction Works Live</h3>
+        <p class="muted">
+          Control the virtual clock (+1m, +2m, +5m, +10m, +30m, Jump to HH:MM), inspect Honor Score % board (privacy-safe),
+          all active sources &amp; orders, exact event timeline including blocked attempts, and reset the session.
+        </p>
+      </a>
+    </div>
+
+    <div class="card" style="margin-top:14px;">
+      <h3>Quick 7-Step Test Flow</h3>
+      <ol style="margin:6px 0 0 18px; color:var(--muted); font-size:13px;">
+        <li>In <strong>Receiver</strong> (ST01), place an order: <em>Pasta</em> → <em>H3 Gate</em>, window <em>20:05–20:20</em>.</li>
+        <li>In <strong>Source</strong> (ST04), turn ON Active at <em>Main Canteen</em> (optional leave <em>20:00</em>, dest <em>H3 Gate</em>).</li>
+        <li>Check both tabs see each other ranked (Layer-1 Time, Layer-2 Location) with contacts <strong>hidden</strong>.</li>
+        <li>In <strong>Source</strong> (ST04), click <strong>Accept</strong> → contacts reveal, private 4-digit OTP appears only on Receiver tab, 5-min buffer starts!</li>
+        <li>Test <strong>Option 1</strong> (<em>Expected Bill Time</em>, e.g. <em>20:15</em> if eating) — satisfies 5-min buffer while R can still cancel before billing.</li>
+        <li>Test <strong>Option 2</strong> (<em>Mark Billed</em> + <em>Expected Delivery Time</em>) — try cancelling on either R or S tab → <strong>BLOCKED</strong>!</li>
+        <li>Read OTP from <strong>Receiver</strong> tab, enter it on <strong>Source</strong> tab → <code>DELIVERED</code>, Honor Score updated, mutual 1–5★ rating unlocked!</li>
+      </ol>
+    </div>
+  </main>
+
+  <script src="/static/app.js"></script>
+  <script>
+    async function tick() {
+      try {
+        const d = await apiGet("/api/view/monitor");
+        document.getElementById("clockChip").textContent = d.now_hhmm;
+      } catch {}
+    }
+    tick();
+    setInterval(tick, 1500);
+  </script>
+</body>
+</html>
