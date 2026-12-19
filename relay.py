@@ -14,6 +14,7 @@ from typing import Any
 DEFAULT_START_TIME = 19 * 60 + 50  # 19:50 (1190)
 DEFAULT_CANTEEN = "Main Canteen"
 BUFFER_MINUTES = 5  # Anti-spam/prank lock after S accepts (if S sets no expected_bill_time and does not bill)
+OFFER_TIMEOUT_MINUTES = 2  # Rapido-style auto-dispatch response deadline before re-dispatch
 DEFAULT_WALK_MINUTES = 10
 DEFAULT_CAPACITY = 1  # Backward-compatible default for M1 callers; UI defaults to 3 for batching
 MAX_CAPACITY = 3
@@ -26,17 +27,26 @@ POINTS_BATCH_3_BONUS = 5
 
 # Order states
 STATE_OPEN = "OPEN"
+STATE_OFFERED = "OFFERED"
 STATE_ACCEPTED = "ACCEPTED"
 STATE_BILLED = "BILLED"
 STATE_DELIVERING = "DELIVERING"
 STATE_DELIVERED = "DELIVERED"
+STATE_CANCEL_REQUESTED = "CANCEL_REQUESTED"
 STATE_CANCELLED = "CANCELLED"
+STATE_CANCELLED_MUTUAL = "CANCELLED_MUTUAL"
 STATE_EXPIRED = "EXPIRED"
 STATE_MANUAL_REVIEW = "MANUAL_REVIEW"
 
-ACTIVE_ORDER_STATES = {STATE_ACCEPTED, STATE_BILLED, STATE_DELIVERING, STATE_MANUAL_REVIEW}
-SLOT_HOLDING_STATES = {STATE_ACCEPTED, STATE_BILLED, STATE_DELIVERING}
-TERMINAL_ORDER_STATES = {STATE_DELIVERED, STATE_CANCELLED, STATE_EXPIRED}
+ACTIVE_ORDER_STATES = {
+    STATE_ACCEPTED,
+    STATE_BILLED,
+    STATE_DELIVERING,
+    STATE_CANCEL_REQUESTED,
+    STATE_MANUAL_REVIEW,
+}
+SLOT_HOLDING_STATES = {STATE_ACCEPTED, STATE_BILLED, STATE_DELIVERING, STATE_CANCEL_REQUESTED}
+TERMINAL_ORDER_STATES = {STATE_DELIVERED, STATE_CANCELLED, STATE_CANCELLED_MUTUAL, STATE_EXPIRED}
 
 
 class RelayError(ValueError):
@@ -298,6 +308,17 @@ class Order:
     kitchen_delayed_until: int | None = None
     review_reason: str = ""
     review_resolution: str = ""
+    # Rapido-style auto-dispatch offer metadata
+    offered_to_source_id: str | None = None
+    offered_to_carrier_id: str | None = None
+    offered_at: int | None = None
+    offer_deadline: int | None = None
+    # Two-stage mutual cancel metadata (post-billing)
+    cancel_requested_by: str | None = None
+    cancel_requested_at: int | None = None
+    cancel_pre_state: str | None = None
+    cancel_responded_by: str | None = None
+    cancel_response_note: str = ""
     otp: str | None = None
     excluded_source_ids: set[str] = field(default_factory=set)
     r_rated_s: int | None = None
@@ -352,12 +373,32 @@ class Order:
             "kitchen_delayed_until_hhmm": format_hhmm(self.kitchen_delayed_until),
             "review_reason": self.review_reason,
             "review_resolution": self.review_resolution,
+            "offered_to_source_id": self.offered_to_source_id,
+            "offered_to_carrier_id": self.offered_to_carrier_id,
+            "offered_at": self.offered_at,
+            "offered_at_hhmm": format_hhmm(self.offered_at),
+            "offer_deadline": self.offer_deadline,
+            "offer_deadline_hhmm": format_hhmm(self.offer_deadline),
+            "cancel_requested_by": self.cancel_requested_by,
+            "cancel_requested_at": self.cancel_requested_at,
+            "cancel_requested_at_hhmm": format_hhmm(self.cancel_requested_at),
+            "cancel_pre_state": self.cancel_pre_state,
+            "cancel_responded_by": self.cancel_responded_by,
+            "cancel_response_note": self.cancel_response_note,
             "otp": self.otp if include_otp else None,
             "excluded_source_ids": sorted(self.excluded_source_ids),
             "r_rated_s": self.r_rated_s,
             "s_rated_r": self.s_rated_r,
-            "can_cancel": self.status in {STATE_OPEN, STATE_ACCEPTED},
-            "billing_locked": self.status in {STATE_BILLED, STATE_DELIVERING, STATE_DELIVERED, STATE_MANUAL_REVIEW},
+            "can_cancel": self.status in {STATE_OPEN, STATE_OFFERED, STATE_ACCEPTED},
+            "billing_locked": self.status
+            in {
+                STATE_BILLED,
+                STATE_DELIVERING,
+                STATE_CANCEL_REQUESTED,
+                STATE_DELIVERED,
+                STATE_CANCELLED_MUTUAL,
+                STATE_MANUAL_REVIEW,
+            },
         }
 
     def to_snapshot(self) -> dict[str, Any]:
@@ -390,6 +431,15 @@ class Order:
             "kitchen_delayed_until": self.kitchen_delayed_until,
             "review_reason": self.review_reason,
             "review_resolution": self.review_resolution,
+            "offered_to_source_id": self.offered_to_source_id,
+            "offered_to_carrier_id": self.offered_to_carrier_id,
+            "offered_at": self.offered_at,
+            "offer_deadline": self.offer_deadline,
+            "cancel_requested_by": self.cancel_requested_by,
+            "cancel_requested_at": self.cancel_requested_at,
+            "cancel_pre_state": self.cancel_pre_state,
+            "cancel_responded_by": self.cancel_responded_by,
+            "cancel_response_note": self.cancel_response_note,
             "otp": self.otp,
             "excluded_source_ids": sorted(self.excluded_source_ids),
             "r_rated_s": self.r_rated_s,
@@ -427,6 +477,15 @@ class Order:
             kitchen_delayed_until=data.get("kitchen_delayed_until"),
             review_reason=data.get("review_reason", ""),
             review_resolution=data.get("review_resolution", ""),
+            offered_to_source_id=data.get("offered_to_source_id"),
+            offered_to_carrier_id=data.get("offered_to_carrier_id"),
+            offered_at=data.get("offered_at"),
+            offer_deadline=data.get("offer_deadline"),
+            cancel_requested_by=data.get("cancel_requested_by"),
+            cancel_requested_at=data.get("cancel_requested_at"),
+            cancel_pre_state=data.get("cancel_pre_state"),
+            cancel_responded_by=data.get("cancel_responded_by"),
+            cancel_response_note=data.get("cancel_response_note", ""),
             otp=data.get("otp"),
             excluded_source_ids=set(data.get("excluded_source_ids", [])),
             r_rated_s=data.get("r_rated_s"),
@@ -658,15 +717,66 @@ class RelayEngine:
         batch = self.batches[src.batch_id]
         return normalize_text(batch.shared_location) == normalize_text(order.location)
 
+    def _clear_offer(self, order: Order) -> tuple[str | None, str | None]:
+        """Clear pending auto-dispatch offer metadata and return (source_id, carrier_id)."""
+        old_source_id = order.offered_to_source_id
+        old_carrier_id = order.offered_to_carrier_id
+        order.offered_to_source_id = None
+        order.offered_to_carrier_id = None
+        order.offered_at = None
+        order.offer_deadline = None
+        return old_source_id, old_carrier_id
+
+    def _try_dispatch_order(
+        self,
+        order: Order,
+        at_time: int,
+        action: str = "DISPATCH_OFFER",
+    ) -> dict[str, Any] | None:
+        """Offer an OPEN order to the highest-ranked eligible active source (2-min deadline)."""
+        ranked = self.rank_sources_for_order(order.order_id)
+        if not ranked:
+            self._clear_offer(order)
+            order.status = STATE_OPEN
+            return None
+        top = ranked[0]
+        order.status = STATE_OFFERED
+        order.offered_to_source_id = top["source_id"]
+        order.offered_to_carrier_id = top["student_id"]
+        order.offered_at = at_time
+        order.offer_deadline = at_time + OFFER_TIMEOUT_MINUTES
+        return self._log_event(
+            actor="SYSTEM",
+            action=action,
+            ok=True,
+            order_id=order.order_id,
+            source_id=top["source_id"],
+            from_state=STATE_OPEN,
+            to_state=STATE_OFFERED,
+            at_time=at_time,
+            message=(
+                f"Auto-dispatched {order.order_id} to {top['student_id']} ({top['source_id']}). "
+                f"Respond by {format_hhmm(order.offer_deadline)} ({OFFER_TIMEOUT_MINUTES}-min deadline)."
+            ),
+        )
+
     # ------------------------------------------------------------------
     # Virtual Clock & Automatic Expiries
     # ------------------------------------------------------------------
     def _process_expiries_up_to(self, target_time: int) -> list[dict[str, Any]]:
-        """Process every buffer timeout and open-order window expiry in chronological order."""
+        """Process every offer timeout, buffer timeout, and open-order expiry chronologically."""
         triggered: list[dict[str, Any]] = []
         while True:
             candidates: list[tuple[int, int, str, str]] = []
-            # 1) 5-min anti-spam buffer expiry (only if ACCEPTED and NO expected_bill_time set yet)
+            # 1) 2-min Rapido-style auto-dispatch offer timeout
+            for order in self.orders.values():
+                if (
+                    order.status == STATE_OFFERED
+                    and order.offer_deadline is not None
+                    and order.offer_deadline <= target_time
+                ):
+                    candidates.append((order.offer_deadline, 0, "OFFER_TIMEOUT", order.order_id))
+            # 2) 5-min anti-spam buffer expiry (only if ACCEPTED and NO expected_bill_time set yet)
             for order in self.orders.values():
                 if (
                     order.status == STATE_ACCEPTED
@@ -675,7 +785,7 @@ class RelayEngine:
                     and order.buffer_deadline <= target_time
                 ):
                     candidates.append((order.buffer_deadline, 0, "BUFFER_TIMEOUT", order.order_id))
-            # 2) Open order past latest_delivery window
+            # 3) Open order past latest_delivery window
             for order in self.orders.values():
                 if order.status == STATE_OPEN and order.latest_delivery < target_time:
                     candidates.append((order.latest_delivery + 1, 1, "ORDER_EXPIRED", order.order_id))
@@ -687,7 +797,33 @@ class RelayEngine:
             event_time, _, kind, oid = candidates[0]
             order = self.orders[oid]
 
-            if kind == "BUFFER_TIMEOUT":
+            if kind == "OFFER_TIMEOUT":
+                old_source_id, old_carrier_id = self._clear_offer(order)
+                if old_source_id:
+                    order.excluded_source_ids.add(old_source_id)
+                order.status = STATE_OPEN
+
+                timeout_ev = self._log_event(
+                    actor="SYSTEM",
+                    action="OFFER_TIMEOUT",
+                    ok=True,
+                    order_id=oid,
+                    source_id=old_source_id,
+                    from_state=STATE_OFFERED,
+                    to_state=STATE_OPEN,
+                    at_time=event_time,
+                    message=(
+                        f"Offer for {oid} to {old_carrier_id} ({old_source_id}) timed out after "
+                        f"{OFFER_TIMEOUT_MINUTES} min; {old_source_id} excluded."
+                    ),
+                )
+                triggered.append(timeout_ev)
+
+                redispatch_ev = self._try_dispatch_order(order, at_time=event_time, action="OFFER_REDISPATCH")
+                if redispatch_ev is not None:
+                    triggered.append(redispatch_ev)
+
+            elif kind == "BUFFER_TIMEOUT":
                 old_source_id = order.source_id
                 old_carrier_id = order.carrier_id
                 old_batch_id = order.batch_id
@@ -992,16 +1128,22 @@ class RelayEngine:
                 f"Only receiver {order.receiver_id} can cancel {order.order_id}.",
                 order_id=order.order_id,
             )
-        if order.status in {STATE_BILLED, STATE_DELIVERING, STATE_DELIVERED, STATE_MANUAL_REVIEW}:
+        if order.status in {
+            STATE_BILLED,
+            STATE_DELIVERING,
+            STATE_CANCEL_REQUESTED,
+            STATE_DELIVERED,
+            STATE_MANUAL_REVIEW,
+        }:
             self._fail(
                 student.student_id,
                 "R_CANCEL",
-                f"Blocked: {order.order_id} is already {order.status}. Nobody can cancel after billing!",
+                f"Blocked: {order.order_id} is already {order.status}. Nobody can cancel unilaterally after billing; use mutual cancel request instead.",
                 order_id=order.order_id,
                 source_id=order.source_id,
                 batch_id=order.batch_id,
             )
-        if order.status in {STATE_CANCELLED, STATE_EXPIRED}:
+        if order.status in {STATE_CANCELLED, STATE_CANCELLED_MUTUAL, STATE_EXPIRED}:
             self._fail(
                 student.student_id,
                 "R_CANCEL",
@@ -1016,6 +1158,7 @@ class RelayEngine:
         if fault_applied:
             student._faults_as_r += 1
         self._detach_order_from_source(order, old_source_id)
+        self._clear_offer(order)
 
         order.status = STATE_CANCELLED
         order.batch_id = None
@@ -1094,7 +1237,12 @@ class RelayEngine:
             if existing.active_order_ids:
                 first_oid = existing.active_order_ids[0]
                 active_order = self.orders[first_oid]
-                if active_order.status in {STATE_BILLED, STATE_DELIVERING, STATE_MANUAL_REVIEW}:
+                if active_order.status in {
+                    STATE_BILLED,
+                    STATE_DELIVERING,
+                    STATE_CANCEL_REQUESTED,
+                    STATE_MANUAL_REVIEW,
+                }:
                     self._fail(
                         student.student_id,
                         "SOURCE_OFF",
@@ -1170,6 +1318,98 @@ class RelayEngine:
             message=f"{student.student_id} active at {clean_canteen} ({src.source_id}: cap {cap_val}, {leave_info}, {dest_info}).",
         )
         return src
+
+    def dispatch_order(self, order_id: str) -> Order:
+        """Rapido-style auto-dispatch: OPEN -> OFFERED to best active S (2-min deadline)."""
+        self._process_expiries_up_to(self.now)
+        order = self._require_order(order_id)
+        if order.status != STATE_OPEN:
+            self._fail(
+                "SYSTEM",
+                "DISPATCH_OFFER",
+                f"Cannot dispatch {order.order_id}: status is {order.status} (must be OPEN).",
+                order_id=order.order_id,
+            )
+        event = self._try_dispatch_order(order, at_time=self.now, action="DISPATCH_OFFER")
+        if event is None:
+            self._fail(
+                "SYSTEM",
+                "DISPATCH_OFFER",
+                f"No eligible active source available to dispatch {order.order_id}.",
+                order_id=order.order_id,
+            )
+        return order
+
+    def respond_to_offer(
+        self,
+        student_id: str,
+        order_id: str,
+        accept: bool,
+        reason: str = "",
+    ) -> Order:
+        """Offered source accepts (-> ACCEPTED) or declines (re-dispatches to next best S)."""
+        self._process_expiries_up_to(self.now)
+        student = self._require_student(student_id)
+        order = self._require_order(order_id)
+
+        if order.status != STATE_OFFERED:
+            self._fail(
+                student.student_id,
+                "OFFER_RESPOND",
+                f"No active offer on {order.order_id} (status is {order.status}).",
+                order_id=order.order_id,
+            )
+        if order.offered_to_carrier_id != student.student_id:
+            self._fail(
+                student.student_id,
+                "OFFER_RESPOND",
+                f"{order.order_id} is currently offered to {order.offered_to_carrier_id}, not {student.student_id}.",
+                order_id=order.order_id,
+            )
+
+        if accept:
+            old_offer = (
+                order.offered_to_source_id,
+                order.offered_to_carrier_id,
+                order.offered_at,
+                order.offer_deadline,
+            )
+            self._clear_offer(order)
+            order.status = STATE_OPEN
+            try:
+                return self.accept_order(student.student_id, order.order_id)
+            except RelayError:
+                order.status = STATE_OFFERED
+                (
+                    order.offered_to_source_id,
+                    order.offered_to_carrier_id,
+                    order.offered_at,
+                    order.offer_deadline,
+                ) = old_offer
+                raise
+
+        # Decline: exclude this source listing and immediately re-dispatch to next best S
+        declined_source_id, _ = self._clear_offer(order)
+        if declined_source_id:
+            order.excluded_source_ids.add(declined_source_id)
+        order.status = STATE_OPEN
+        clean_reason = (reason or "").strip()
+        self._log_event(
+            actor=student.student_id,
+            action="OFFER_DECLINED",
+            ok=True,
+            order_id=order.order_id,
+            source_id=declined_source_id,
+            from_state=STATE_OFFERED,
+            to_state=STATE_OPEN,
+            message=(
+                f"{student.student_id} ({declined_source_id}) declined offer for {order.order_id}"
+                + (f" ({clean_reason})" if clean_reason else "")
+                + f"; {declined_source_id} excluded."
+            ),
+        )
+        self._try_dispatch_order(order, at_time=self.now, action="OFFER_REDISPATCH")
+        return order
 
     def accept_order(self, student_id: str, order_id: str) -> Order:
         self._process_expiries_up_to(self.now)
@@ -1397,11 +1637,17 @@ class RelayEngine:
                 f"Only assigned source {order.carrier_id} can withdraw from {order.order_id}.",
                 order_id=order.order_id,
             )
-        if order.status in {STATE_BILLED, STATE_DELIVERING, STATE_DELIVERED, STATE_MANUAL_REVIEW}:
+        if order.status in {
+            STATE_BILLED,
+            STATE_DELIVERING,
+            STATE_CANCEL_REQUESTED,
+            STATE_DELIVERED,
+            STATE_MANUAL_REVIEW,
+        }:
             self._fail(
                 student.student_id,
                 "S_WITHDRAW",
-                f"Blocked: {order.order_id} is already {order.status}. Nobody can withdraw/cancel after billing!",
+                f"Blocked: {order.order_id} is already {order.status}. Nobody can withdraw/cancel unilaterally after billing; use mutual cancel request instead.",
                 order_id=order.order_id,
                 source_id=order.source_id,
                 batch_id=order.batch_id,
@@ -1535,6 +1781,136 @@ class RelayEngine:
                 f"+{POINTS_PER_HANDOFF} non-cash pts credited; honor scores updated & mutual rating unlocked."
             ),
         )
+        return order
+
+    # ------------------------------------------------------------------
+    # Two-Stage Mutual Cancel (Post-Billing: BILLED / DELIVERING)
+    # ------------------------------------------------------------------
+    def request_mutual_cancel(self, actor_id: str, order_id: str, reason: str = "") -> Order:
+        """Stage 1: Either R or S requests mutual cancel/compromise after billing."""
+        self._process_expiries_up_to(self.now)
+        student = self._require_student(actor_id)
+        order = self._require_order(order_id)
+
+        if student.student_id not in {order.receiver_id, order.carrier_id}:
+            self._fail(
+                student.student_id,
+                "CANCEL_REQUEST",
+                f"Only receiver {order.receiver_id} or carrier {order.carrier_id} can request mutual cancel on {order.order_id}.",
+                order_id=order.order_id,
+            )
+        if order.status not in {STATE_BILLED, STATE_DELIVERING}:
+            self._fail(
+                student.student_id,
+                "CANCEL_REQUEST",
+                f"Mutual cancel is only for BILLED or DELIVERING orders (currently {order.status}).",
+                order_id=order.order_id,
+            )
+
+        old_state = order.status
+        clean_reason = (reason or "").strip() or "Mutual cancellation requested"
+        order.status = STATE_CANCEL_REQUESTED
+        order.cancel_requested_by = student.student_id
+        order.cancel_requested_at = self.now
+        order.cancel_pre_state = old_state
+        order.cancel_reason = clean_reason
+        order.cancel_responded_by = None
+        order.cancel_response_note = ""
+
+        self._log_event(
+            actor=student.student_id,
+            action="CANCEL_REQUESTED",
+            ok=True,
+            order_id=order.order_id,
+            source_id=order.source_id,
+            batch_id=order.batch_id,
+            from_state=old_state,
+            to_state=STATE_CANCEL_REQUESTED,
+            message=(
+                f"{student.student_id} requested mutual cancellation on {order.order_id} "
+                f"({clean_reason}). Waiting for the other party to approve or reject."
+            ),
+        )
+        return order
+
+    def respond_to_cancel_request(
+        self,
+        actor_id: str,
+        order_id: str,
+        approve: bool,
+        note: str = "",
+    ) -> Order:
+        """Stage 2: Other party approves (-> CANCELLED_MUTUAL) or rejects (-> MANUAL_REVIEW)."""
+        self._process_expiries_up_to(self.now)
+        student = self._require_student(actor_id)
+        order = self._require_order(order_id)
+
+        if order.status != STATE_CANCEL_REQUESTED:
+            self._fail(
+                student.student_id,
+                "CANCEL_RESPOND",
+                f"{order.order_id} has no pending mutual cancel request (status is {order.status}).",
+                order_id=order.order_id,
+            )
+        if student.student_id not in {order.receiver_id, order.carrier_id}:
+            self._fail(
+                student.student_id,
+                "CANCEL_RESPOND",
+                f"Only receiver {order.receiver_id} or carrier {order.carrier_id} can respond to cancel request on {order.order_id}.",
+                order_id=order.order_id,
+            )
+        if student.student_id == order.cancel_requested_by:
+            self._fail(
+                student.student_id,
+                "CANCEL_RESPOND",
+                f"Blocked: {student.student_id} initiated the cancel request. The other party must respond!",
+                order_id=order.order_id,
+            )
+
+        clean_note = (note or "").strip()
+        order.cancel_responded_by = student.student_id
+        order.cancel_response_note = clean_note
+
+        if approve:
+            order.status = STATE_CANCELLED_MUTUAL
+            order.cancelled_at = self.now
+            order.cancelled_by = f"MUTUAL:{order.cancel_requested_by}+{student.student_id}"
+            self._detach_order_from_source(order, order.source_id)
+            self._log_event(
+                actor=student.student_id,
+                action="CANCELLED_MUTUAL",
+                ok=True,
+                order_id=order.order_id,
+                source_id=order.source_id,
+                batch_id=order.batch_id,
+                from_state=STATE_CANCEL_REQUESTED,
+                to_state=STATE_CANCELLED_MUTUAL,
+                message=(
+                    f"{student.student_id} approved mutual cancel on {order.order_id}"
+                    + (f" ({clean_note})" if clean_note else "")
+                    + ". Order closed as CANCELLED_MUTUAL with zero honor penalty."
+                ),
+            )
+        else:
+            order.status = STATE_MANUAL_REVIEW
+            order.review_reason = (
+                clean_note
+                or f"Mutual cancel request from {order.cancel_requested_by} rejected by {student.student_id}"
+            )
+            self._log_event(
+                actor=student.student_id,
+                action="CANCEL_REJECTED",
+                ok=True,
+                order_id=order.order_id,
+                source_id=order.source_id,
+                batch_id=order.batch_id,
+                from_state=STATE_CANCEL_REQUESTED,
+                to_state=STATE_MANUAL_REVIEW,
+                message=(
+                    f"{student.student_id} rejected mutual cancel on {order.order_id} "
+                    f"({order.review_reason}). Escalated to MANUAL_REVIEW."
+                ),
+            )
         return order
 
     # ------------------------------------------------------------------
@@ -1719,6 +2095,14 @@ class RelayEngine:
                 for o in self.orders.values()
                 if o.status == STATE_OPEN and o.receiver_id != student.student_id
             ]
+        offered_orders = [
+            {
+                **o.to_dict(include_r_contact=False, include_s_contact=False, include_otp=False),
+                "receiver_profile": self.students[o.receiver_id].public_profile(),
+            }
+            for o in reversed(list(self.orders.values()))
+            if o.status == STATE_OFFERED and o.offered_to_carrier_id == student.student_id
+        ]
         my_carrier_orders = [
             self._serialize_order_for_role(o, student.student_id)
             for o in reversed(list(self.orders.values()))
@@ -1736,6 +2120,7 @@ class RelayEngine:
                 "points_balance": self.get_points_balance(student.student_id),
             },
             "active_source": active_src.to_dict(include_contact=True) if active_src else None,
+            "offered_orders": offered_orders,
             "open_orders": open_orders,
             "my_carrier_orders": my_carrier_orders,
         }
