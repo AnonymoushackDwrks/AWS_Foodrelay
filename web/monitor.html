@@ -23,6 +23,7 @@
 
   <main class="container">
     <div id="toast" class="toast"></div>
+    <section class="card" id="apiBackendBar"></section>
 
     <section class="card">
       <div class="row" style="justify-content:space-between;">
@@ -369,6 +370,7 @@
         if (pendingMonitorPoll === request) pendingMonitorPoll = null;
       }
     }
+    mountApiBackendBar("apiBackendBar");
     poll();
     setInterval(() => {
       if (!pendingMonitorPoll) poll();

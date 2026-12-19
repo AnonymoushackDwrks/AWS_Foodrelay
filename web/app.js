@@ -28,16 +28,152 @@ function jsonPost(payload) {
   };
 }
 
-async function requestJson(url, options, { legacyEnvelope = false, optional = false } = {}) {
-  const res = await fetch(url, options);
-  // Older servers return 404. The Phase 1 route can also exist before Core is wired.
-  if (optional && (res.status === 404 || res.status === 501)) return undefined;
+const API_MODE_STORAGE_KEY = "foodrelay_api_mode";
+const AWS_API_URL_STORAGE_KEY = "foodrelay_aws_api_url";
 
-  const body = await res.json();
-  if (!res.ok || body?.ok === false || (legacyEnvelope && !body?.ok)) {
-    throw new Error(body?.error || `Request failed (${res.status})`);
+function normalizeApiBaseUrl(rawUrl) {
+  return String(rawUrl ?? "").trim().replace(/\/+$/, "");
+}
+
+function getApiMode() {
+  try {
+    return localStorage.getItem(API_MODE_STORAGE_KEY) === "aws" ? "aws" : "local";
+  } catch {
+    return "local";
   }
-  return body;
+}
+
+function getAwsApiBaseUrl() {
+  try {
+    return normalizeApiBaseUrl(localStorage.getItem(AWS_API_URL_STORAGE_KEY) || "");
+  } catch {
+    return "";
+  }
+}
+
+function getApiBaseUrl() {
+  if (getApiMode() === "aws") {
+    const awsUrl = getAwsApiBaseUrl();
+    if (awsUrl) return awsUrl;
+  }
+  return "";
+}
+
+function resolveApiUrl(url) {
+  const raw = String(url ?? "");
+  if (/^https?:\/\//i.test(raw)) return raw;
+  const base = getApiBaseUrl();
+  if (!base) return raw;
+  return `${base}${raw.startsWith("/") ? "" : "/"}${raw}`;
+}
+
+function setApiConfig({ mode, awsUrl } = {}) {
+  const nextMode = mode === "aws" ? "aws" : "local";
+  const nextUrl = awsUrl !== undefined ? normalizeApiBaseUrl(awsUrl) : getAwsApiBaseUrl();
+  try {
+    localStorage.setItem(API_MODE_STORAGE_KEY, nextMode);
+    if (awsUrl !== undefined) {
+      localStorage.setItem(AWS_API_URL_STORAGE_KEY, nextUrl);
+    }
+  } catch {}
+  syncApiModeBadges();
+  return { mode: nextMode, awsUrl: nextUrl };
+}
+
+function syncApiModeBadges() {
+  if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return;
+  const mode = getApiMode();
+  const awsUrl = getAwsApiBaseUrl();
+  const activeAws = mode === "aws" && Boolean(awsUrl);
+  document.querySelectorAll("[data-api-mode-badge]").forEach((el) => {
+    el.textContent = activeAws ? "LIVE AWS" : "LOCAL";
+    el.className = `badge ${activeAws ? "badge-delivered" : "badge-accepted"}`;
+    el.title = activeAws ? awsUrl : "Same-origin local server";
+  });
+}
+
+function updateLatencyBadge(ms, ok = true) {
+  if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return;
+  const rounded = Math.max(0, Math.round(ms));
+  document.querySelectorAll("[data-api-latency-badge]").forEach((el) => {
+    el.textContent = ok ? `${rounded} ms` : `ERR · ${rounded} ms`;
+    el.className = `badge mono ${ok ? (rounded < 250 ? "tier-good" : "tier-mid") : "tier-low"}`;
+  });
+  syncApiModeBadges();
+}
+
+function mountApiBackendBar(containerId = "apiBackendBar") {
+  const host = document.getElementById(containerId);
+  if (!host) return;
+  const mode = getApiMode();
+  const awsUrl = getAwsApiBaseUrl();
+  host.innerHTML = `
+    <div class="row" style="justify-content:space-between; gap:10px;">
+      <div class="row">
+        <span class="muted"><strong>Backend API:</strong></span>
+        <button type="button" class="sm ${mode === "local" ? "primary" : ""}" data-api-switch="local">Local</button>
+        <button type="button" class="sm ${mode === "aws" ? "primary" : ""}" data-api-switch="aws">Live AWS</button>
+        <input type="url" id="awsApiUrlInput" value="${esc(awsUrl)}"
+               placeholder="https://xxxx.execute-api.ap-south-1.amazonaws.com"
+               style="min-width:260px; max-width:360px; padding:4px 8px;" />
+        <button type="button" class="sm success" id="btnSaveAwsApi">Save URL</button>
+      </div>
+      <div class="row">
+        <span class="badge badge-accepted" data-api-mode-badge>LOCAL</span>
+        <span class="badge mono" data-api-latency-badge>-- ms</span>
+      </div>
+    </div>
+  `;
+  syncApiModeBadges();
+  if (typeof host.querySelector !== "function" || typeof host.querySelectorAll !== "function") return;
+
+  const urlInput = host.querySelector("#awsApiUrlInput");
+  host.querySelectorAll("[data-api-switch]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetMode = btn.dataset.apiSwitch;
+      const candidateUrl = normalizeApiBaseUrl(urlInput?.value || getAwsApiBaseUrl());
+      if (targetMode === "aws" && !candidateUrl) {
+        showToast("Enter your Live AWS API Gateway URL first, then click Live AWS.", true);
+        urlInput?.focus();
+        return;
+      }
+      setApiConfig({ mode: targetMode, awsUrl: candidateUrl });
+      mountApiBackendBar(containerId);
+      showToast(`API backend switched to ${targetMode === "aws" ? `LIVE AWS (${candidateUrl})` : "LOCAL"}.`);
+    });
+  });
+
+  host.querySelector("#btnSaveAwsApi")?.addEventListener("click", () => {
+    const cleaned = normalizeApiBaseUrl(urlInput?.value || "");
+    if (cleaned && !/^https?:\/\//i.test(cleaned)) {
+      showToast("API URL must start with http:// or https://", true);
+      return;
+    }
+    setApiConfig({ mode: cleaned ? "aws" : "local", awsUrl: cleaned });
+    mountApiBackendBar(containerId);
+    showToast(cleaned ? `Saved Live AWS API URL: ${cleaned}` : "Cleared AWS URL; using LOCAL backend.");
+  });
+}
+
+async function requestJson(url, options, { legacyEnvelope = false, optional = false } = {}) {
+  const started = typeof performance !== "undefined" ? performance.now() : Date.now();
+  let ok = false;
+  try {
+    const res = await fetch(resolveApiUrl(url), options);
+    ok = res.ok;
+    // Older servers return 404. The Phase 1 route can also exist before Core is wired.
+    if (optional && (res.status === 404 || res.status === 501)) return undefined;
+
+    const body = await res.json();
+    if (!res.ok || body?.ok === false || (legacyEnvelope && !body?.ok)) {
+      ok = false;
+      throw new Error(body?.error || `Request failed (${res.status})`);
+    }
+    return body;
+  } finally {
+    const elapsed = (typeof performance !== "undefined" ? performance.now() : Date.now()) - started;
+    updateLatencyBadge(elapsed, ok);
+  }
 }
 
 async function apiGet(url, options = {}) {
