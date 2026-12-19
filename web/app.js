@@ -20,26 +20,421 @@ function showToast(message, isError = false) {
   }, 5500);
 }
 
-async function apiGet(url) {
-  const res = await fetch(url, { cache: "no-store" });
-  const body = await res.json();
-  if (!res.ok || !body.ok) {
-    throw new Error(body.error || `Request failed (${res.status})`);
-  }
-  return body.data;
-}
-
-async function apiPost(url, payload = {}) {
-  const res = await fetch(url, {
+function jsonPost(payload) {
+  return {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
-  });
+  };
+}
+
+async function requestJson(url, options, { legacyEnvelope = false, optional = false } = {}) {
+  const res = await fetch(url, options);
+  // Older servers return 404. The Phase 1 route can also exist before Core is wired.
+  if (optional && (res.status === 404 || res.status === 501)) return undefined;
+
   const body = await res.json();
-  if (!res.ok || !body.ok) {
-    throw new Error(body.error || `Request failed (${res.status})`);
+  if (!res.ok || body?.ok === false || (legacyEnvelope && !body?.ok)) {
+    throw new Error(body?.error || `Request failed (${res.status})`);
   }
   return body;
+}
+
+async function apiGet(url, options = {}) {
+  const body = await requestJson(url, { ...options, cache: "no-store" }, { legacyEnvelope: true });
+  return body.data;
+}
+
+function apiPost(url, payload = {}) {
+  return requestJson(url, jsonPost(payload), { legacyEnvelope: true });
+}
+
+function phaseOneRequest(url, options = {}) {
+  return requestJson(url, { ...options, cache: "no-store" }, { optional: true });
+}
+
+function respondToOffer(studentId, orderId, accept) {
+  return phaseOneRequest("/api/orders/offer-respond", jsonPost({
+    student_id: studentId,
+    order_id: orderId,
+    accept,
+  }));
+}
+
+function formatSimulatorMinute(minutes) {
+  if (!Number.isInteger(minutes) || minutes < 0) return "";
+  const time = Math.min(minutes, 23 * 60 + 59);
+  return `${String(Math.floor(time / 60)).padStart(2, "0")}:${String(time % 60).padStart(2, "0")}`;
+}
+
+function readIncomingOffers(data, studentId) {
+  // Core returns a role-scoped offered_orders array. Older views omit it.
+  // Keep support for the earlier single-offer projection during integration.
+  const offers = Array.isArray(data.offered_orders) ? data.offered_orders : [data.incoming_offer];
+  const incoming = new Map();
+  for (const offer of offers) {
+    if (offer?.status !== "OFFERED" || (offer.offered_to_carrier_id ?? offer.offered_to) !== studentId ||
+        typeof offer.order_id !== "string" || !offer.order_id || !Number.isInteger(offer.offer_deadline) ||
+        offer.offer_deadline < 0 || !Number.isInteger(data.now) || incoming.has(offer.order_id)) continue;
+
+    incoming.set(offer.order_id, {
+      key: JSON.stringify([studentId, offer.order_id, offer.offered_to_source_id, offer.offered_at, offer.offer_deadline]),
+      orderId: offer.order_id,
+      details: `${offer.order_id} · ${offer.food} · ${offer.canteen} → ${offer.location}`,
+      deadline: offer.offer_deadline_hhmm || formatSimulatorMinute(offer.offer_deadline),
+      deadlineReached: data.now >= offer.offer_deadline,
+    });
+  }
+  return incoming;
+}
+
+function readMutualCancellation(order, studentId) {
+  const { order_id: orderId, status, receiver_id: receiver, carrier_id: carrier } = order;
+  const participant = studentId === receiver || studentId === carrier;
+  // Core projects the cancel_* fields directly on both role views.
+  // Keep the short aliases used by earlier integration fixtures.
+  const requester = order.cancel_requested_by ?? order.requested_by;
+  const reason = order.cancel_reason || order.reason || "";
+  const requestedAt = order.cancel_requested_at_hhmm || formatSimulatorMinute(order.cancel_requested_at);
+  const validPair = Boolean(receiver && carrier && receiver !== carrier);
+  let mode;
+  if (participant && validPair && (status === "BILLED" || status === "DELIVERING")) {
+    mode = "request";
+  } else if (participant && validPair && status === "CANCEL_REQUESTED" &&
+             (requester === receiver || requester === carrier)) {
+    mode = requester === studentId ? "pending" : "respond";
+  }
+  return { orderId, status, participant, mode, reason, requestedAt,
+    key: JSON.stringify([mode, requester, order.cancel_requested_at, requestedAt, reason]) };
+}
+
+function createMutualCancellation(containerId, getStudent, refresh) {
+  const dialog = document.getElementById("cancellationDialog");
+  const form = document.getElementById("cancellationForm");
+  const title = document.getElementById("cancellationTitle");
+  const label = document.getElementById("cancellationLabel");
+  const input = document.getElementById("cancellationInput");
+  const feedback = document.getElementById("cancellationFeedback");
+  const confirm = document.getElementById("cancellationConfirm");
+  const attempts = new Map();
+  let orders = new Map();
+  let active = null;
+
+  function close() {
+    active = null;
+    if (dialog.open) dialog.close();
+    input.value = "";
+  }
+
+  function syncDialog() {
+    if (!active) return;
+    const attempt = attempts.get(active.attemptId);
+    const locked = Boolean(attempt?.pending || attempt?.sent);
+    confirm.disabled = locked;
+    input.readOnly = locked;
+    const message = attempt?.pending ? "Sending…" : attempt?.message || "";
+    if (feedback.textContent !== message) feedback.textContent = message;
+  }
+
+  function open(orderId, action) {
+    const order = orders.get(orderId);
+    const requestedMode = action === "request" ? "request" : "respond";
+    if (order?.mode !== requestedMode || active) return;
+    const actor = getStudent();
+    const attemptId = JSON.stringify([actor, orderId]);
+    active = { actor, order, action, attemptId };
+    title.textContent = `${action === "request" ? "Request cancellation"
+      : action === "approve" ? "Approve cancellation" : "Reject cancellation"} for ${orderId}`;
+    label.textContent = action === "request" ? "Reason for cancellation (required)" : "Note (optional)";
+    input.value = attempts.get(attemptId)?.draft || "";
+    input.required = action === "request";
+    confirm.textContent = action === "request" ? "Send Request"
+      : action === "approve" ? "Confirm Approval" : "Confirm Rejection";
+    syncDialog();
+    dialog.showModal();
+  }
+
+  document.getElementById(containerId).addEventListener("click", (event) => {
+    const button = event.target.closest("[data-cancellation-action]");
+    if (button) open(button.dataset.cancellationOrder, button.dataset.cancellationAction);
+  });
+  document.getElementById("cancellationDismiss").addEventListener("click", close);
+  dialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    close();
+  });
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const selection = active;
+    if (!selection || selection.actor !== getStudent() ||
+        orders.get(selection.order.orderId)?.key !== selection.order.key) return;
+    const { actor, order, action, attemptId } = selection;
+    const previous = attempts.get(attemptId);
+    if (previous?.pending || previous?.sent) return;
+    const text = input.value.trim();
+    if (action === "request" && !text) {
+      feedback.textContent = "Enter a reason before sending the request.";
+      return;
+    }
+
+    const attempt = { actor, order, pending: true, draft: input.value };
+    attempts.set(attemptId, attempt);
+    syncDialog();
+    const payload = { actor_id: actor, order_id: order.orderId };
+    const path = action === "request" ? "cancel-request" : "cancel-respond";
+    if (action === "request") {
+      payload.reason = text;
+    } else {
+      payload.approve = action === "approve";
+      payload.note = text;
+    }
+    try {
+      const result = await phaseOneRequest(`/api/orders/${path}`, jsonPost(payload));
+      attempt.sent = result !== undefined;
+      attempt.message = attempt.sent ? "Sent. Waiting for the server to update the order."
+        : "Mutual cancellation is unavailable on this server.";
+    } catch (error) {
+      attempt.message = error.message;
+    } finally {
+      attempt.pending = false;
+      if (active?.attemptId === attemptId) syncDialog();
+      if (actor === getStudent()) refresh();
+    }
+  });
+
+  function update(items) {
+    const actor = getStudent();
+    const previousOrders = orders;
+    orders = new Map(items.map((item) => [item.order_id, readMutualCancellation(item, actor)]));
+    for (const [id, attempt] of attempts) {
+      if (attempt.actor === actor && !attempt.pending &&
+          orders.get(attempt.order.orderId)?.key !== attempt.order.key) attempts.delete(id);
+    }
+    if (active && orders.get(active.order.orderId)?.key !== active.order.key) close();
+    return orders.size !== previousOrders.size || [...orders].some(([id, order]) =>
+      order.status !== previousOrders.get(id)?.status || order.key !== previousOrders.get(id)?.key
+    );
+  }
+
+  function render(orderId) {
+    const order = orders.get(orderId);
+    if (!order?.participant) return "";
+    const button = (action, text) =>
+      `<button type="button" class="sm" data-cancellation-action="${action}" data-cancellation-order="${esc(orderId)}">${text}</button>`;
+    const reason = order.reason ? `<p class="muted">Reason: ${esc(order.reason)}</p>` : "";
+    if (order.mode === "request") return button("request", "Request Cancellation");
+    if (order.status === "CANCEL_REQUESTED") {
+      const message = order.mode === "pending" ? "Your request is pending. Waiting for the other participant."
+        : "A cancellation request is pending.";
+      const actions = order.mode === "respond" ? `<div class="row">${button("approve", "Approve")}
+        ${button("reject", "Reject")}</div>` : "";
+      const time = order.requestedAt ? `<p class="muted">Requested at ${esc(order.requestedAt)}</p>` : "";
+      return `<div class="lock-note cancellation-state">${message}${time}${reason}${actions}</div>`;
+    }
+    if (order.status === "CANCELLED_MUTUAL") {
+      return `<div class="lock-note cancellation-state">Both participants agreed to cancel.${reason}</div>`;
+    }
+    return "";
+  }
+
+  return { update, render, reset() { orders.clear(); close(); } };
+}
+
+const CHAT_ORDER_STATES = new Set(["ACCEPTED", "BILLED", "DELIVERING", "CANCEL_REQUESTED", "MANUAL_REVIEW"]);
+
+function readOrderChat(order, studentId) {
+  const { receiver_id: receiver, carrier_id: carrier } = order;
+  if (!receiver || !carrier || receiver === carrier ||
+      (studentId !== receiver && studentId !== carrier) ||
+      !CHAT_ORDER_STATES.has(order.status) || order.chat_enabled === false) return null;
+
+  // Provisional Source/Receiver view contract: ordered messages[] of {sender_id, text},
+  // optionally timestamped with sent_at_hhmm (or time_hhmm, like the simulator timeline).
+  // An explicit chat_enabled: false revokes access. An omitted history is treated as empty.
+  const messages = Array.isArray(order.messages) ? order.messages : [];
+  return {
+    peer: studentId === receiver ? carrier : receiver,
+    messages: messages.filter((message) => [receiver, carrier].includes(message?.sender_id) &&
+      typeof message.text === "string").map((message) => ({
+      sender: message.sender_id,
+      text: message.text,
+      timestamp: message.sent_at_hhmm || message.time_hhmm || "",
+    })),
+  };
+}
+
+function createOrderChat(containerId, getStudent, refresh) {
+  const container = document.getElementById(containerId);
+  const drawer = document.getElementById("orderChat");
+  const title = document.getElementById("chatTitle");
+  const history = document.getElementById("chatHistory");
+  const empty = document.getElementById("chatEmpty");
+  const input = document.getElementById("chatInput");
+  const send = document.getElementById("chatSend");
+  const feedback = document.getElementById("chatFeedback");
+  const form = document.getElementById("chatForm");
+  const chats = new Map();
+  let activeOrderId = null;
+  let displayedHistory = null;
+
+  function close(restoreFocus = false) {
+    const orderId = activeOrderId;
+    activeOrderId = null;
+    displayedHistory = null;
+    drawer.hidden = true;
+    title.textContent = input.value = feedback.textContent = "";
+    history.replaceChildren();
+    history.scrollTop = 0;
+    empty.hidden = true;
+    if (restoreFocus) {
+      const trigger = Array.from(container.querySelectorAll("[data-open-chat]"))
+        .find((button) => button.dataset.openChat === orderId);
+      trigger?.focus();
+    }
+  }
+
+  function renderHistory(chat) {
+    const signature = JSON.stringify(chat.messages);
+    if (signature === displayedHistory) return;
+    const scrollTop = history.scrollTop;
+    const stayAtEnd = displayedHistory === null ||
+      history.scrollHeight - history.clientHeight - scrollTop <= 12;
+    const student = getStudent();
+    const rows = chat.messages.map((message) => {
+      const row = document.createElement("li");
+      row.className = message.sender === student ? "chat-message chat-message-own" : "chat-message";
+      const header = document.createElement("div");
+      header.className = "chat-message-header";
+      const sender = document.createElement("strong");
+      sender.textContent = message.sender === student ? `You (${student})` : message.sender;
+      header.append(sender);
+      if (message.timestamp) {
+        const time = document.createElement("span");
+        time.textContent = message.timestamp;
+        header.append(time);
+      }
+      const text = document.createElement("p");
+      text.textContent = message.text;
+      row.append(header, text);
+      return row;
+    });
+    history.replaceChildren(...rows);
+    empty.hidden = rows.length > 0;
+    history.scrollTop = stayAtEnd ? history.scrollHeight : scrollTop;
+    displayedHistory = signature;
+  }
+
+  function renderComposer(chat) {
+    send.disabled = chat.sending || !chat.draft.trim();
+    const message = chat.sending ? "Sending…" : chat.feedback;
+    if (feedback.textContent !== message) feedback.textContent = message;
+  }
+
+  container.addEventListener("click", (event) => {
+    const orderId = event.target.closest("[data-open-chat]")?.dataset.openChat;
+    const chat = chats.get(orderId);
+    if (!chat) return;
+    if (orderId !== activeOrderId) {
+      activeOrderId = orderId;
+      displayedHistory = null;
+      title.textContent = `Order ${orderId} chat`;
+      input.value = chat.draft;
+      drawer.hidden = false;
+      renderHistory(chat);
+      renderComposer(chat);
+    }
+    input.focus();
+  });
+  document.getElementById("chatClose").addEventListener("click", () => close(true));
+  drawer.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") close(true);
+  });
+  input.addEventListener("input", () => {
+    const chat = chats.get(activeOrderId);
+    if (!chat) return;
+    chat.draft = input.value;
+    chat.feedback = "";
+    renderComposer(chat);
+  });
+  input.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    form.requestSubmit();
+  });
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const orderId = activeOrderId;
+    const chat = chats.get(orderId);
+    if (!chat || chat.sending || !chat.draft.trim()) return;
+
+    const draft = chat.draft;
+    chat.sending = true;
+    chat.feedback = "";
+    renderComposer(chat);
+    try {
+      const result = await phaseOneRequest("/api/orders/chat", jsonPost({
+        sender_id: getStudent(),
+        order_id: orderId,
+        text: draft.trim(),
+      }));
+      if (result === undefined) {
+        chat.feedback = "Chat is unavailable on this server. Your draft was kept.";
+      } else if (result?.ok !== true) {
+        chat.feedback = "The server did not confirm your message. Your draft was kept.";
+      } else if (chat.draft === draft) {
+        chat.draft = "";
+      }
+    } catch (error) {
+      chat.feedback = error.message;
+    } finally {
+      chat.sending = false;
+      // The request may have finished after a student switch or reassignment.
+      if (chats.get(orderId) === chat) {
+        if (activeOrderId === orderId) {
+          if (input.value !== chat.draft) input.value = chat.draft;
+          renderComposer(chat);
+        }
+        refresh();
+      }
+    }
+  });
+
+  function update(orders) {
+    const eligible = new Map();
+    const student = getStudent();
+    for (const order of orders) {
+      const view = readOrderChat(order, student);
+      if (view) eligible.set(order.order_id, view);
+    }
+    let accessChanged = false;
+    for (const [id, chat] of chats) {
+      if (eligible.get(id)?.peer !== chat.peer) {
+        chats.delete(id);
+        if (id === activeOrderId) close();
+        accessChanged = true;
+      }
+    }
+    for (const [id, view] of eligible) {
+      const chat = chats.get(id);
+      if (chat) {
+        chat.messages = view.messages;
+      } else {
+        chats.set(id, { ...view, draft: "", feedback: "", sending: false });
+        accessChanged = true;
+      }
+    }
+    const activeChat = chats.get(activeOrderId);
+    if (activeChat) renderHistory(activeChat);
+    return accessChanged;
+  }
+
+  function renderButton(orderId) {
+    return chats.has(orderId)
+      ? `<div class="row chat-order-action"><button type="button" class="sm" aria-controls="orderChat" data-open-chat="${esc(orderId)}">Open Chat</button></div>`
+      : "";
+  }
+
+  return { update, renderButton, reset() { chats.clear(); close(); } };
 }
 
 function statusBadge(status) {

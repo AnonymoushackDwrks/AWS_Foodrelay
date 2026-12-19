@@ -86,20 +86,70 @@
     <section class="card">
       <h2>
         <span>3. My Requests &amp; Live Tracking</span>
-        <span class="muted">OTP visible only to R · Cancel locked after billing</span>
+        <span class="muted">OTP visible only to R · Mutual cancellation after billing</span>
       </h2>
       <div id="myOrdersList"></div>
     </section>
+
+    <dialog id="cancellationDialog" class="cancellation-dialog" aria-labelledby="cancellationTitle">
+      <form id="cancellationForm">
+        <h2 id="cancellationTitle"></h2>
+        <label id="cancellationLabel" for="cancellationInput"></label>
+        <textarea id="cancellationInput" rows="3" autofocus></textarea>
+        <p id="cancellationFeedback" class="muted" role="status"></p>
+        <div class="row">
+          <button type="submit" id="cancellationConfirm" class="warn"></button>
+          <button type="button" id="cancellationDismiss">Close</button>
+        </div>
+      </form>
+    </dialog>
+
+    <aside id="orderChat" class="chat-drawer" aria-labelledby="chatTitle" hidden>
+      <div class="chat-drawer-header">
+        <h2 id="chatTitle"></h2>
+        <button type="button" id="chatClose" class="sm">Close Chat</button>
+      </div>
+      <div class="chat-content">
+        <p id="chatEmpty" class="muted">No messages yet.</p>
+        <ol id="chatHistory" class="chat-history" aria-label="Order messages" aria-live="polite"></ol>
+      </div>
+      <form id="chatForm" class="chat-form">
+        <label for="chatInput">Message</label>
+        <div class="chat-compose">
+          <textarea id="chatInput" rows="2"></textarea>
+          <button type="submit" id="chatSend" class="primary">Send</button>
+        </div>
+        <p id="chatFeedback" class="muted" role="status"></p>
+      </form>
+    </aside>
   </main>
 
   <script src="/static/app.js"></script>
   <script>
     let currentStudent = getQueryStudent("ST01");
     let contactSeededFor = null;
+    let pendingReceiverPoll = null;
+    const cancellation = createMutualCancellation("myOrdersList", () => currentStudent, poll);
+    const chat = createOrderChat("myOrdersList", () => currentStudent, poll);
+    const preBillCancels = new Map();
+
+    function canCancelBeforeBilling(order) {
+      return ["OPEN", "OFFERED", "ACCEPTED"].includes(order.status) && order.can_cancel !== false;
+    }
+
+    function preBillCancelButton(order, label) {
+      if (!canCancelBeforeBilling(order)) return "";
+      const key = JSON.stringify([currentStudent, order.order_id]);
+      const disabled = preBillCancels.has(key) ? " disabled" : "";
+      return `<button type="button" class="danger sm" data-cancel-order="${esc(order.order_id)}"${disabled}>${label}</button>`;
+    }
 
     function selectStudent(sid) {
+      if (sid !== currentStudent) chat.reset();
       currentStudent = sid;
       contactSeededFor = null;
+      cancellation.reset();
+      document.getElementById("myOrdersList").replaceChildren();
       const url = new URL(window.location.href);
       url.searchParams.set("student", sid);
       history.replaceState({}, "", url);
@@ -142,17 +192,37 @@
       }
 
       const ordEl = document.getElementById("myOrdersList");
+      const studentId = currentStudent;
+      const cancellable = new Set(data.my_orders.filter(canCancelBeforeBilling).map((order) => order.order_id));
+      for (const [key, attempt] of preBillCancels) {
+        if (attempt.studentId === studentId && !attempt.pending && !cancellable.has(attempt.orderId)) {
+          preBillCancels.delete(key);
+        }
+      }
+      cancellation.update(data.my_orders);
+      chat.update(data.my_orders);
       if (!data.my_orders.length) {
         ordEl.innerHTML = `<p class="muted">No orders placed yet by ${esc(currentStudent)}.</p>`;
       } else {
         ordEl.innerHTML = data.my_orders.map(renderMyOrder).join("");
         ordEl.querySelectorAll("[data-cancel-order]").forEach((btn) => {
           btn.addEventListener("click", async () => {
+            const orderId = btn.dataset.cancelOrder;
+            const key = JSON.stringify([studentId, orderId]);
+            if (studentId !== currentStudent || !btn.isConnected || preBillCancels.has(key)) return;
+            const attempt = { studentId, orderId, pending: true };
+            preBillCancels.set(key, attempt);
+            btn.disabled = true;
             try {
-              await apiPost("/api/orders/cancel", { receiver_id: currentStudent, order_id: btn.dataset.cancelOrder });
-              showToast(`Cancelled ${btn.dataset.cancelOrder}.`);
-              poll();
-            } catch (err) { showToast(err.message, true); }
+              await apiPost("/api/orders/cancel", { receiver_id: studentId, order_id: orderId });
+              if (studentId === currentStudent) showToast(`Cancelled ${orderId}.`);
+            } catch (err) {
+              preBillCancels.delete(key);
+              if (studentId === currentStudent) showToast(err.message, true);
+            } finally {
+              attempt.pending = false;
+              if (studentId === currentStudent) poll();
+            }
           });
         });
         ordEl.querySelectorAll("[data-rate-order]").forEach((btn) => {
@@ -193,7 +263,17 @@
           <div class="muted" style="margin-bottom:4px;">Ranked eligible sources (Layer 1 Time → Layer 2 Location → Batch Combine):</div>
           ${rankedHtml}
           <div class="row" style="margin-top:8px;">
-            <button class="danger sm" data-cancel-order="${esc(o.order_id)}">Cancel Order</button>
+            ${preBillCancelButton(o, "Cancel Order")}
+          </div>
+        `;
+      } else if (o.status === "OFFERED") {
+        const deadline = o.offer_deadline_hhmm || formatSimulatorMinute(o.offer_deadline);
+        detail = `
+          <div class="divider"></div>
+          <p class="muted">Waiting for a Source to respond${deadline ? ` by <strong>${esc(deadline)}</strong>` : ""}.
+            Contact details, chat, and OTP unlock after acceptance.</p>
+          <div class="row">
+            ${preBillCancelButton(o, "Cancel Order")}
           </div>
         `;
       } else if (o.status === "ACCEPTED") {
@@ -209,14 +289,14 @@
               <div class="muted">Private OTP (share with ${esc(o.carrier_id)} ONLY upon handoff):</div>
               <span class="otp-box">${esc(o.otp)}</span>
             </div>
-            <button class="danger sm" data-cancel-order="${esc(o.order_id)}">Cancel (Before Billing)</button>
+            ${preBillCancelButton(o, "Cancel (Before Billing)")}
           </div>
         `;
       } else if (o.status === "BILLED" || o.status === "DELIVERING") {
         detail = `
           <div class="divider"></div>
           <div class="lock-note" style="margin-bottom:8px;">
-            🔒 Billed (${esc(o.bill_ref)}) · Expected delivery <strong>${esc(o.expected_delivery_time_hhmm)}</strong> — Nobody can cancel after billing.
+            🔒 Billed (${esc(o.bill_ref)}) · Expected delivery <strong>${esc(o.expected_delivery_time_hhmm)}</strong> · Cancellation requires both participants.
           </div>
           <div class="kv">
             <span>Carrier: <strong>${esc(o.carrier_id)}</strong> ${profileChips(o.carrier_profile)}</span>
@@ -227,7 +307,7 @@
               <div class="muted">Private OTP (share with ${esc(o.carrier_id)} at delivery):</div>
               <span class="otp-box">${esc(o.otp)}</span>
             </div>
-            <button class="danger sm" data-cancel-order="${esc(o.order_id)}">Try Cancel (Test Block)</button>
+            ${cancellation.render(o.order_id)}
           </div>
         `;
       } else if (o.status === "MANUAL_REVIEW") {
@@ -262,6 +342,8 @@
           </div>
           ${delayBanner}
           ${detail}
+          ${o.status === "CANCEL_REQUESTED" || o.status === "CANCELLED_MUTUAL" ? cancellation.render(o.order_id) : ""}
+          ${chat.renderButton(o.order_id)}
         </div>
       `;
     }
@@ -285,15 +367,25 @@
     });
 
     async function poll() {
+      pendingReceiverPoll?.abort();
+      const request = new AbortController();
+      pendingReceiverPoll = request;
+      const studentId = currentStudent;
       try {
-        const data = await apiGet(`/api/view/receiver?student_id=${encodeURIComponent(currentStudent)}`);
-        render(data);
+        const data = await apiGet(`/api/view/receiver?student_id=${encodeURIComponent(studentId)}`, {
+          signal: request.signal,
+        });
+        if (pendingReceiverPoll === request) render(data);
       } catch (err) {
-        showToast(err.message, true);
+        if (pendingReceiverPoll === request) showToast(err.message, true);
+      } finally {
+        if (pendingReceiverPoll === request) pendingReceiverPoll = null;
       }
     }
     poll();
-    setInterval(poll, 1000);
+    setInterval(() => {
+      if (!pendingReceiverPoll) poll();
+    }, 1000);
   </script>
 </body>
 </html>

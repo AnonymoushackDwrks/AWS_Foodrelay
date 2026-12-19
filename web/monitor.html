@@ -85,7 +85,14 @@
       </section>
 
       <section class="card">
-        <h2><span>Live Interaction &amp; Audit Timeline</span><span class="muted">Transitions &amp; blocked attempts</span></h2>
+        <h2 class="audit-heading">
+          <span>Live Interaction &amp; Audit Timeline</span>
+          <button type="button" class="sm" id="verifyAudit">Verify Audit Chain</button>
+        </h2>
+        <div id="auditResult" class="audit-result" role="status" hidden>
+          <strong id="auditMessage"></strong>
+          <span id="auditDetails" class="mono"></span>
+        </div>
         <div id="eventsTable"></div>
       </section>
     </div>
@@ -93,6 +100,81 @@
 
   <script src="/static/app.js"></script>
   <script>
+    const verifyAudit = document.getElementById("verifyAudit");
+    const auditResult = document.getElementById("auditResult");
+    const auditMessage = document.getElementById("auditMessage");
+    const auditDetails = document.getElementById("auditDetails");
+    let auditRequest = null;
+    let pendingMonitorPoll = null;
+
+    function readThermalWarning(order) {
+      // Provisional Monitor order fields for Core/Master to confirm:
+      // thermal_warning is true or warning text. warmth_budget_minutes is an
+      // optional server-supplied budget. The browser does not infer a warning from it.
+      const warning = order.thermal_warning;
+      const text = typeof warning === "string" ? warning.trim() : "";
+      if (warning !== true && !text) return null;
+      const budget = order.warmth_budget_minutes;
+      return { text, budget: Number.isFinite(budget) && budget >= 0 ? budget : null };
+    }
+
+    function renderThermalWarning(order) {
+      const warning = readThermalWarning(order);
+      if (!warning) return "";
+      const detail = warning.text ? ` <span>${esc(warning.text)}</span>` : "";
+      const budget = warning.budget === null ? "" : `<span>Warmth budget: ${warning.budget} min</span>`;
+      return `<div class="thermal-warning"><strong>Thermal freshness warning</strong>${detail}${budget}</div>`;
+    }
+
+    function showAuditResult(state, message, details = "") {
+      auditResult.className = `audit-result audit-${state}`;
+      auditMessage.textContent = message;
+      auditDetails.textContent = details;
+      auditResult.hidden = !message;
+    }
+
+    function clearAuditResult() {
+      auditRequest?.abort();
+      auditRequest = null;
+      verifyAudit.disabled = false;
+      showAuditResult("idle", "");
+    }
+
+    verifyAudit.addEventListener("click", async () => {
+      if (auditRequest) return;
+      const request = new AbortController();
+      auditRequest = request;
+      verifyAudit.disabled = true;
+      showAuditResult("checking", "Checking the audit chain…");
+      try {
+        const result = await phaseOneRequest("/api/audit/verify", { signal: request.signal });
+        if (auditRequest !== request) return;
+        if (result === undefined) {
+          showAuditResult("unavailable", "Audit verification is unavailable on this server.");
+          return;
+        }
+        const { ok, valid, entries, head_hash: headHash } = result ?? {};
+        const hasHash = typeof headHash === "string" && headHash.trim() !== "";
+        if (ok !== true || typeof valid !== "boolean" ||
+            !Number.isInteger(entries) || entries < 0 || (typeof headHash !== "string" && headHash !== null) ||
+            (valid && entries > 0 && !hasHash)) {
+          throw new Error("Unexpected audit verification response");
+        }
+        const details = `${entries} ${entries === 1 ? "entry" : "entries"}${hasHash ? ` · Head hash: ${headHash}` : ""}`;
+        showAuditResult(valid ? "valid" : "invalid", valid ? "Audit chain was valid when checked."
+          : "Audit chain failed the integrity check.", details);
+      } catch {
+        if (auditRequest === request) {
+          showAuditResult("error", "Could not verify the audit chain. Try again.");
+        }
+      } finally {
+        if (auditRequest === request) {
+          auditRequest = null;
+          verifyAudit.disabled = false;
+        }
+      }
+    });
+
     function render(data) {
       document.getElementById("clockChip").textContent = data.now_hhmm;
       document.getElementById("srcCount").textContent = `${data.sources.length} total`;
@@ -178,7 +260,7 @@
                 <tr>
                   <td class="mono">${esc(o.order_id)} ${batchBadge(o.batch_id)}</td>
                   <td>${esc(o.receiver_id)} → <strong>${esc(o.carrier_id || "—")}</strong></td>
-                  <td>${esc(o.food)}<br><span class="muted">${esc(o.location)} (${esc(o.earliest_delivery_hhmm)}–${esc(o.latest_delivery_hhmm)})</span>${o.kitchen_delay_note ? `<br><span class="badge tier-mid">Delay → ${esc(o.kitchen_delayed_until_hhmm)}</span>` : ""}</td>
+                  <td>${esc(o.food)}<br><span class="muted">${esc(o.location)} (${esc(o.earliest_delivery_hhmm)}–${esc(o.latest_delivery_hhmm)})</span>${o.kitchen_delay_note ? `<br><span class="badge tier-mid">Kitchen delay → ${esc(o.kitchen_delayed_until_hhmm)}</span>` : ""}${renderThermalWarning(o)}</td>
                   <td>${statusBadge(o.status)}</td>
                   <td class="mono">${o.expected_bill_time_hhmm ? `B:${esc(o.expected_bill_time_hhmm)}` : "—"}<br>${o.expected_delivery_time_hhmm ? `D:${esc(o.expected_delivery_time_hhmm)}` : (o.buffer_deadline_hhmm && o.status === "ACCEPTED" ? `Buf:${esc(o.buffer_deadline_hhmm)}` : "—")}</td>
                   <td class="mono">${esc(o.otp || "—")}</td>
@@ -249,6 +331,7 @@
       btn.addEventListener("click", async () => {
         try {
           const res = await apiPost("/api/demo/scenario", { scenario: btn.dataset.scenario });
+          clearAuditResult();
           showToast(res.data.message);
           poll();
         } catch (err) { showToast(err.message, true); }
@@ -267,21 +350,29 @@
       if (!confirm("Reset entire session back to 19:50 and clear all orders/sources/batches/rewards?")) return;
       try {
         await apiPost("/api/reset", {});
+        clearAuditResult();
         showToast("Session reset to 19:50.");
         poll();
       } catch (err) { showToast(err.message, true); }
     });
 
     async function poll() {
+      pendingMonitorPoll?.abort();
+      const request = new AbortController();
+      pendingMonitorPoll = request;
       try {
-        const data = await apiGet("/api/view/monitor");
-        render(data);
+        const data = await apiGet("/api/view/monitor", { signal: request.signal });
+        if (pendingMonitorPoll === request) render(data);
       } catch (err) {
-        showToast(err.message, true);
+        if (pendingMonitorPoll === request) showToast(err.message, true);
+      } finally {
+        if (pendingMonitorPoll === request) pendingMonitorPoll = null;
       }
     }
     poll();
-    setInterval(poll, 1000);
+    setInterval(() => {
+      if (!pendingMonitorPoll) poll();
+    }, 1000);
   </script>
 </body>
 </html>
