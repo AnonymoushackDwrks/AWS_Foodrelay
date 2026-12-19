@@ -21,6 +21,7 @@ body {
   color: var(--text);
   line-height: 1.45;
   font-size: 14px;
+  overflow-x: hidden;
 }
 
 a { color: var(--accent); text-decoration: none; }
@@ -152,6 +153,9 @@ input, select {
   border-radius: 7px;
   padding: 8px 10px;
   font-size: 13px;
+}
+select {
+  padding-right: 28px;
 }
 input:focus, select:focus {
   outline: none;
@@ -422,4 +426,48 @@ th { color: var(--muted); font-weight: 600; }
   background: rgba(167, 139, 250, 0.12);
   border: 1px solid rgba(167, 139, 250, 0.35);
   color: #ddd6fe;
+}
+
+@media (max-width: 640px) {
+  .topbar {
+    padding: 10px 12px;
+  }
+  .nav-links {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .container {
+    padding: 12px;
+    max-width: 100%;
+  }
+  .grid-2, .grid-3, .field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .card, .item-card {
+    padding: 12px;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .card h2, .card h3 {
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
+  }
+  .row {
+    min-width: 0;
+    max-width: 100%;
+  }
+  #honorBoard > * {
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+  table {
+    display: block;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .chat-drawer {
+    inset: auto 8px 8px 8px;
+    width: auto;
+  }
 }
