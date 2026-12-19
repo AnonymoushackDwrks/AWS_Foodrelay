@@ -34,6 +34,17 @@
       </div>
     </div>
 
+    <section class="card offer-banner" id="offerBanner" aria-labelledby="offerHeading" hidden>
+      <h2 id="offerHeading">Incoming delivery offers <span class="badge badge-offered">OFFERED</span></h2>
+      <div id="offerList"></div>
+    </section>
+
+    <section class="card demand-pulse" aria-labelledby="demandPulseHeading">
+      <h2 id="demandPulseHeading">Demand Pulse</h2>
+      <p id="demandPulseStatus" class="muted" role="status">Loading demand…</p>
+      <ul id="demandPulseList" class="demand-pulse-list" hidden></ul>
+    </section>
+
     <div class="grid-2">
       <section class="card">
         <h2>
@@ -97,24 +108,141 @@
       </h2>
       <div id="openOrdersList"></div>
     </section>
+
+    <dialog id="cancellationDialog" class="cancellation-dialog" aria-labelledby="cancellationTitle">
+      <form id="cancellationForm">
+        <h2 id="cancellationTitle"></h2>
+        <label id="cancellationLabel" for="cancellationInput"></label>
+        <textarea id="cancellationInput" rows="3" autofocus></textarea>
+        <p id="cancellationFeedback" class="muted" role="status"></p>
+        <div class="row">
+          <button type="submit" id="cancellationConfirm" class="warn"></button>
+          <button type="button" id="cancellationDismiss">Close</button>
+        </div>
+      </form>
+    </dialog>
+
+    <aside id="orderChat" class="chat-drawer" aria-labelledby="chatTitle" hidden>
+      <div class="chat-drawer-header">
+        <h2 id="chatTitle"></h2>
+        <button type="button" id="chatClose" class="sm">Close Chat</button>
+      </div>
+      <div class="chat-content">
+        <p id="chatEmpty" class="muted">No messages yet.</p>
+        <ol id="chatHistory" class="chat-history" aria-label="Order messages" aria-live="polite"></ol>
+      </div>
+      <form id="chatForm" class="chat-form">
+        <label for="chatInput">Message</label>
+        <div class="chat-compose">
+          <textarea id="chatInput" rows="2"></textarea>
+          <button type="submit" id="chatSend" class="primary">Send</button>
+        </div>
+        <p id="chatFeedback" class="muted" role="status"></p>
+      </form>
+    </aside>
   </main>
 
   <script src="/static/app.js"></script>
   <script>
     let currentStudent = getQueryStudent("ST04");
     let formSeededFor = null;
+    let pendingSourcePoll = null;
+    let currentOffers = new Map();
+    let lastOfferMarkup = "";
+    const offerResponses = new Map();
+    const offerBanner = document.getElementById("offerBanner");
+    const offerList = document.getElementById("offerList");
+    const cancellation = createMutualCancellation("myCarrierOrders", () => currentStudent, poll);
+    const chat = createOrderChat("myCarrierOrders", () => currentStudent, poll);
+    const demandPulseStatus = document.getElementById("demandPulseStatus");
+    const demandPulseList = document.getElementById("demandPulseList");
+    let demandPulsePending = false;
+    let nextDemandPulseAt = 0;
 
     function selectStudent(sid) {
+      if (sid !== currentStudent) chat.reset();
       currentStudent = sid;
       formSeededFor = null;
+      currentOffers.clear();
+      renderOffers();
+      cancellation.reset();
+      document.getElementById("myCarrierOrders").replaceChildren();
+      document.getElementById("openOrdersList").replaceChildren();
       const url = new URL(window.location.href);
       url.searchParams.set("student", sid);
       history.replaceState({}, "", url);
       poll();
     }
 
+    function renderOffers() {
+      offerBanner.hidden = currentOffers.size === 0;
+      const markup = Array.from(currentOffers.values(), (offer) => {
+        const response = offerResponses.get(offer.key);
+        const disabled = offer.deadlineReached || response?.pending || response?.blocked ? " disabled" : "";
+        const feedback = response?.pending ? "Sending your response…"
+          : offer.deadlineReached ? "Deadline reached. Waiting for the server to update this offer."
+          : response?.message || "";
+        const attributes = `data-offer-order="${esc(offer.orderId)}" data-offer-key="${esc(offer.key)}"`;
+        return `<article class="item-card" data-offer-card="${esc(offer.orderId)}">
+          <p class="offer-details">${esc(offer.details)}</p>
+          <p class="muted">Respond by <strong class="mono">${esc(offer.deadline)}</strong> (simulator time)</p>
+          <div class="row">
+            <button type="button" class="success sm" ${attributes} data-offer-response="accept"${disabled}>Accept Offer</button>
+            <button type="button" class="sm" ${attributes} data-offer-response="decline"${disabled}>Decline Offer</button>
+          </div>
+          <p class="offer-feedback" role="status">${esc(feedback)}</p>
+        </article>`;
+      }).join("");
+      if (markup !== lastOfferMarkup) {
+        offerList.innerHTML = markup;
+        lastOfferMarkup = markup;
+      }
+    }
+
+    async function submitOfferResponse(orderId, key, accept) {
+      const studentId = currentStudent;
+      const offer = currentOffers.get(orderId);
+      const previous = offerResponses.get(key);
+      if (!offer || offer.key !== key || offer.deadlineReached || previous?.pending || previous?.blocked) return;
+
+      const response = { studentId, pending: true, blocked: false, message: "" };
+      offerResponses.set(key, response);
+      renderOffers();
+      try {
+        const result = await respondToOffer(studentId, orderId, accept);
+        response.blocked = result === undefined || result?.ok === true;
+        response.message = result === undefined
+          ? "Offer responses are unavailable on this server."
+          : result?.ok === true ? "Response sent. Waiting for the server to update this offer."
+            : "The server did not confirm your response.";
+      } catch (err) {
+        response.message = err.message;
+      } finally {
+        response.pending = false;
+        if (studentId === currentStudent) {
+          renderOffers();
+          poll();
+        }
+      }
+    }
+
+    offerList.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-offer-response]");
+      if (!button) return;
+      const { offerOrder, offerKey, offerResponse } = button.dataset;
+      return submitOfferResponse(offerOrder, offerKey, offerResponse === "accept");
+    });
+
     function render(data) {
       document.getElementById("clockChip").textContent = data.now_hhmm;
+      currentOffers = readIncomingOffers(data, currentStudent);
+      const keys = new Set(Array.from(currentOffers.values(), (offer) => offer.key));
+      for (const [key, response] of offerResponses) {
+        if (response.studentId === currentStudent && !response.pending && !keys.has(key)) {
+          offerResponses.delete(key);
+        }
+      }
+      renderOffers();
 
       const chipsEl = document.getElementById("studentChips");
       chipsEl.innerHTML = data.students.map((s) =>
@@ -144,7 +272,9 @@
       }
 
       const myContainer = document.getElementById("myCarrierOrders");
-      if (!isEditingInside(myContainer)) {
+      const orderStatesChanged = cancellation.update(data.my_carrier_orders);
+      const chatAccessChanged = chat.update(data.my_carrier_orders);
+      if (orderStatesChanged || chatAccessChanged || !isEditingInside(myContainer)) {
         if (!data.my_carrier_orders.length) {
           myContainer.innerHTML = `<p class="muted">No orders accepted yet by ${esc(currentStudent)}.</p>`;
         } else {
@@ -154,10 +284,13 @@
       }
 
       const openContainer = document.getElementById("openOrdersList");
-      if (!data.open_orders.length) {
+      const openOrders = data.open_orders.filter((order) =>
+        order.status === "OPEN" && !currentOffers.has(order.order_id)
+      );
+      if (!openOrders.length) {
         openContainer.innerHTML = `<p class="muted">No open requests available for ${esc(currentStudent)} right now.</p>`;
       } else {
-        openContainer.innerHTML = data.open_orders.map((o) => {
+        openContainer.innerHTML = openOrders.map((o) => {
           const disabledReason = !src
             ? "Turn ON Active"
             : (src.remaining_capacity <= 0
@@ -240,13 +373,13 @@
         controls = `
           <div class="divider"></div>
           <div class="lock-note" style="margin-bottom:8px;">
-            🔒 Billed (${esc(o.bill_ref)}) · Expected delivery <strong>${esc(o.expected_delivery_time_hhmm)}</strong> — Cancel/withdraw LOCKED.
+            🔒 Billed (${esc(o.bill_ref)}) · Expected delivery <strong>${esc(o.expected_delivery_time_hhmm)}</strong> · Cancellation requires both participants.
           </div>
           <div class="row">
             ${o.status === "BILLED" ? `<button class="primary sm" data-delivering="${esc(o.order_id)}">Collected / Delivering</button>` : ""}
             <input data-otp-input="${esc(o.order_id)}" placeholder="R's 4-digit OTP" maxlength="4" style="width:140px;" />
             <button class="success sm" data-verify-otp="${esc(o.order_id)}">Verify OTP</button>
-            <button class="danger sm" data-withdraw="${esc(o.order_id)}">Try Withdraw</button>
+            ${cancellation.render(o.order_id)}
             <button class="warn sm" data-report-issue="${esc(o.order_id)}">Report Issue</button>
           </div>
         `;
@@ -278,6 +411,8 @@
           </div>
           ${delayBanner}
           ${controls}
+          ${o.status === "CANCEL_REQUESTED" || o.status === "CANCELLED_MUTUAL" ? cancellation.render(o.order_id) : ""}
+          ${chat.renderButton(o.order_id)}
         </div>
       `;
     }
@@ -390,16 +525,66 @@
       } catch (err) { showToast(err.message, true); }
     });
 
-    async function poll() {
+    function renderDemandPulse(message, rows = []) {
+      if (demandPulseStatus.textContent !== message) demandPulseStatus.textContent = message;
+      demandPulseStatus.hidden = !message;
+      demandPulseList.hidden = rows.length === 0;
+      demandPulseList.innerHTML = rows.map(({ canteen, location, open_count, potential_points }) =>
+        `<li><strong>${esc(canteen)} → ${esc(location)}</strong>
+          <span>${open_count} open ${open_count === 1 ? "request" : "requests"} · ${potential_points} potential points</span></li>`
+      ).join("");
+    }
+
+    async function pollDemandPulse() {
+      if (demandPulsePending || Date.now() < nextDemandPulseAt) return;
+      demandPulsePending = true;
+      let retryIn = 5000;
       try {
-        const data = await apiGet(`/api/view/source?student_id=${encodeURIComponent(currentStudent)}`);
-        render(data);
+        const result = await phaseOneRequest("/api/demand-pulse");
+        if (result === undefined) {
+          renderDemandPulse("Demand Pulse is unavailable on this server.");
+          retryIn = 30000;
+          return;
+        }
+        // The plan specifies a bare array. Master's local route wraps it in data.
+        const feed = Array.isArray(result) ? result : result?.ok === true ? result.data : null;
+        if (!Array.isArray(feed)) throw new Error("Invalid demand feed");
+        const rows = feed.filter((row) => typeof row?.canteen === "string" &&
+          typeof row.location === "string" && Number.isInteger(row.open_count) && row.open_count >= 0 &&
+          Number.isFinite(row.potential_points) && row.potential_points >= 0);
+        if (rows.length === 0 && feed.length > 0) throw new Error("Invalid demand rows");
+        renderDemandPulse(rows.length ? "" : "No demand to show right now.", rows);
+      } catch {
+        renderDemandPulse("Could not load Demand Pulse. Retrying automatically.");
+        retryIn = 15000;
+      } finally {
+        nextDemandPulseAt = Date.now() + retryIn;
+        demandPulsePending = false;
+      }
+    }
+
+    async function poll() {
+      pendingSourcePoll?.abort();
+      const request = new AbortController();
+      pendingSourcePoll = request;
+      const studentId = currentStudent;
+      try {
+        const data = await apiGet(`/api/view/source?student_id=${encodeURIComponent(studentId)}`, {
+          signal: request.signal,
+        });
+        if (pendingSourcePoll === request) render(data);
       } catch (err) {
-        showToast(err.message, true);
+        if (pendingSourcePoll === request) showToast(err.message, true);
+      } finally {
+        if (pendingSourcePoll === request) pendingSourcePoll = null;
       }
     }
     poll();
-    setInterval(poll, 1000);
+    pollDemandPulse();
+    setInterval(() => {
+      if (!pendingSourcePoll) poll();
+      pollDemandPulse();
+    }, 1000);
   </script>
 </body>
 </html>
