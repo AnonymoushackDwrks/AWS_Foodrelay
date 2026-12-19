@@ -25,7 +25,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 # Must stay in sync with RULES.md
 ROLE_ALLOWED_PREFIXES: dict[str, list[str]] = {
     "master": ["*"],
-    "core": ["relay.py", "protocol_extras.py", "tests/test_relay.py", "tests/test_m2_batching.py", "tests/test_phase"],
+    "core": ["relay.py", "protocol_extras.py", "benchmark.py", "tests/test_relay.py", "tests/test_m2_batching.py", "tests/test_phase", "tests/test_benchmark.py"],
     "ui": ["web/", "tests/test_ui"],
     "aws": ["aws_store.py", "lambda_handler.py", "template.yaml", "samconfig.toml", "aws/", "tests/test_aws"],
 }

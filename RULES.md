@@ -13,7 +13,7 @@
 | Role Key | Who | Mission | **Owned Paths (MAY Edit)** | **DO NOT Edit** |
 |---|---|---|---|---|
 | `master` | Lead / Repo Owner | Final integration, merges, phase gates, `relay.py` contracts, benchmark, submission | `*` (all files, especially `relay.py` contract merges, `IMPLEMENTATION_PLAN.md`, `MASTER_PLAN.md`, `README.md`, `RULES.md`, `TEAM_PHASE_PLAN.md`, `tools/*`, `benchmark.py`) | — |
-| `core` | Member A | Protocol logic & domain tests (**Amazon-less!**) | `relay.py`, `protocol_extras.py`, `tests/test_relay.py`, `tests/test_m2_batching.py`, `tests/test_phase*.py` | `web/*`, `aws/*`, `template.yaml`, `aws_store.py`, `lambda_handler.py` |
+| `core` | Member A | Protocol logic & domain tests (**Amazon-less!**) | `relay.py`, `protocol_extras.py`, `benchmark.py`, `tests/test_relay.py`, `tests/test_m2_batching.py`, `tests/test_phase*.py`, `tests/test_benchmark.py` | `web/*`, `aws/*`, `template.yaml`, `aws_store.py`, `lambda_handler.py` |
 | `ui` | Member B | 3-page simulator UI, Order Chat UI, Auto-Dispatch banner, Mutual-Cancel UI, Minimal Leaflet/OSM Map | `web/*`, `tests/test_ui_smoke.py` | `relay.py`, `store.py`, `aws/*`, `template.yaml`, `server.py` (request endpoints via Master) |
 | `aws` | Member C | **Amazon-First!** DynamoDB, Lambda, API Gateway HTTP, SAM IaC, optional SNS/Bedrock, deploy scripts | `aws_store.py`, `lambda_handler.py`, `template.yaml`, `samconfig.toml`, `aws/*`, `tests/test_aws*.py` | `relay.py`, `web/*`, `server.py` |
 
