@@ -6,6 +6,8 @@ Times are integer minutes since midnight on a single simulated day (default star
 
 from __future__ import annotations
 
+import hashlib
+import json
 import random
 from dataclasses import dataclass, field
 from typing import Any
@@ -15,11 +17,21 @@ DEFAULT_START_TIME = 19 * 60 + 50  # 19:50 (1190)
 DEFAULT_CANTEEN = "Main Canteen"
 BUFFER_MINUTES = 5  # Anti-spam/prank lock after S accepts (if S sets no expected_bill_time and does not bill)
 OFFER_TIMEOUT_MINUTES = 2  # Rapido-style auto-dispatch response deadline before re-dispatch
+WARMTH_BUDGET_MINUTES = 20  # Hot-food freshness window between billing and delivery ETA
+MAX_CHAT_LENGTH = 500
 DEFAULT_WALK_MINUTES = 10
 DEFAULT_CAPACITY = 1  # Backward-compatible default for M1 callers; UI defaults to 3 for batching
 MAX_CAPACITY = 3
 DEFAULT_STUDENT_IDS = [f"ST0{i}" for i in range(1, 7)]  # ST01..ST06
 HONOR_PRIOR = 3  # Smoothed baseline: 0 events = 100%, 1 fault = 75%, 2 faults = 60%
+GENESIS_HASH = "0" * 64
+
+# Honor-gated privileges (zero raw order counts exposed!)
+HONOR_TIER_TRUSTED = "TRUSTED"       # 85%+ : cap 3, 5-min buffer
+HONOR_TIER_CAUTION = "CAUTION"       # 60-84%: cap 2, 3-min buffer
+HONOR_TIER_RESTRICTED = "RESTRICTED" # <60% : cap 1, 2-min buffer
+HONOR_TRUSTED_MIN = 85
+HONOR_CAUTION_MIN = 60
 
 # Non-cash reward points (illustrative, idempotent append-only ledger)
 POINTS_PER_HANDOFF = 10
@@ -79,6 +91,41 @@ def normalize_text(text: str | None) -> str:
     return " ".join((text or "").strip().lower().split())
 
 
+def compute_event_hash(entry: dict[str, Any]) -> str:
+    """Deterministic SHA-256 hash over an audit event entry excluding event_hash."""
+    payload = {k: v for k, v in entry.items() if k != "event_hash"}
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def evaluate_thermal_freshness(
+    billed_at: int | None,
+    expected_delivery_time: int | None,
+    budget_minutes: int = WARMTH_BUDGET_MINUTES,
+) -> dict[str, Any]:
+    """Check whether post-billing carry ETA exceeds the hot-food warmth budget."""
+    if billed_at is None or expected_delivery_time is None:
+        return {
+            "carry_minutes": None,
+            "warmth_budget_minutes": budget_minutes,
+            "warmth_warning": False,
+            "warmth_message": "",
+        }
+    carry_minutes = expected_delivery_time - billed_at
+    warn = carry_minutes > budget_minutes
+    message = (
+        f"Warmth alert: estimated carry {carry_minutes}m exceeds {budget_minutes}m hot-food budget."
+        if warn
+        else ""
+    )
+    return {
+        "carry_minutes": carry_minutes,
+        "warmth_budget_minutes": budget_minutes,
+        "warmth_warning": warn,
+        "warmth_message": message,
+    }
+
+
 @dataclass
 class Student:
     student_id: str
@@ -99,6 +146,23 @@ class Student:
         if not self._ratings_received:
             return None
         return round(sum(self._ratings_received) / len(self._ratings_received), 2)
+
+    def honor_tier(self) -> str:
+        score = self.honor_score()
+        if score >= HONOR_TRUSTED_MIN:
+            return HONOR_TIER_TRUSTED
+        if score >= HONOR_CAUTION_MIN:
+            return HONOR_TIER_CAUTION
+        return HONOR_TIER_RESTRICTED
+
+    def privileges(self) -> dict[str, Any]:
+        """Honor-gated privileges (no raw order counts exposed)."""
+        tier = self.honor_tier()
+        if tier == HONOR_TIER_TRUSTED:
+            return {"tier": tier, "max_capacity": 3, "buffer_minutes": 5}
+        if tier == HONOR_TIER_CAUTION:
+            return {"tier": tier, "max_capacity": 2, "buffer_minutes": 3}
+        return {"tier": tier, "max_capacity": 1, "buffer_minutes": 2}
 
     def public_profile(self) -> dict[str, Any]:
         """Privacy-safe profile: NO raw order counts exposed."""
@@ -323,6 +387,7 @@ class Order:
     excluded_source_ids: set[str] = field(default_factory=set)
     r_rated_s: int | None = None
     s_rated_r: int | None = None
+    messages: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(
         self,
@@ -330,7 +395,9 @@ class Order:
         include_s_contact: bool = False,
         s_contact: str | None = None,
         include_otp: bool = False,
+        include_messages: bool = False,
     ) -> dict[str, Any]:
+        thermal = evaluate_thermal_freshness(self.billed_at, self.expected_delivery_time)
         return {
             "order_id": self.order_id,
             "receiver_id": self.receiver_id,
@@ -389,6 +456,8 @@ class Order:
             "excluded_source_ids": sorted(self.excluded_source_ids),
             "r_rated_s": self.r_rated_s,
             "s_rated_r": self.s_rated_r,
+            "messages": list(self.messages) if include_messages else [],
+            **thermal,
             "can_cancel": self.status in {STATE_OPEN, STATE_OFFERED, STATE_ACCEPTED},
             "billing_locked": self.status
             in {
@@ -444,6 +513,7 @@ class Order:
             "excluded_source_ids": sorted(self.excluded_source_ids),
             "r_rated_s": self.r_rated_s,
             "s_rated_r": self.s_rated_r,
+            "messages": [dict(m) for m in self.messages],
         }
 
     @classmethod
@@ -490,6 +560,7 @@ class Order:
             excluded_source_ids=set(data.get("excluded_source_ids", [])),
             r_rated_s=data.get("r_rated_s"),
             s_rated_r=data.get("s_rated_r"),
+            messages=[dict(m) for m in data.get("messages", [])],
         )
 
 
@@ -541,7 +612,7 @@ class RelayEngine:
             "sources": {sid: s.to_snapshot() for sid, s in self.sources.items()},
             "batches": {bid: b.to_snapshot() for bid, b in self.batches.items()},
             "orders": {oid: o.to_snapshot() for oid, o in self.orders.items()},
-            "events": list(self.events),
+            "events": [dict(e) for e in self.events],
             "rewards_ledger": list(self.rewards_ledger),
         }
 
@@ -557,7 +628,7 @@ class RelayEngine:
         engine.sources = {sid: SourceListing.from_snapshot(s) for sid, s in snapshot.get("sources", {}).items()}
         engine.batches = {bid: Batch.from_snapshot(b) for bid, b in snapshot.get("batches", {}).items()}
         engine.orders = {oid: Order.from_snapshot(o) for oid, o in snapshot.get("orders", {}).items()}
-        engine.events = list(snapshot.get("events", []))
+        engine.events = [dict(e) for e in snapshot.get("events", [])]
         engine.rewards_ledger = list(snapshot.get("rewards_ledger", []))
         engine._reward_event_ids = {entry["event_id"] for entry in engine.rewards_ledger}
         return engine
@@ -595,6 +666,7 @@ class RelayEngine:
     ) -> dict[str, Any]:
         self._event_seq += 1
         t = self.now if at_time is None else at_time
+        prev_hash = self.events[-1]["event_hash"] if self.events else GENESIS_HASH
         entry = {
             "event_id": f"E{self._event_seq:03d}",
             "time": t,
@@ -608,9 +680,41 @@ class RelayEngine:
             "from_state": from_state,
             "to_state": to_state,
             "message": message,
+            "prev_hash": prev_hash,
         }
+        entry["event_hash"] = compute_event_hash(entry)
         self.events.append(entry)
         return entry
+
+    def verify_audit_chain(self) -> dict[str, Any]:
+        """Verify SHA-256 hash chain integrity across the full audit log."""
+        expected_prev = GENESIS_HASH
+        for idx, entry in enumerate(self.events):
+            if entry.get("prev_hash") != expected_prev:
+                return {
+                    "valid": False,
+                    "entries": len(self.events),
+                    "broken_at_index": idx,
+                    "broken_event_id": entry.get("event_id"),
+                    "reason": "prev_hash mismatch",
+                    "head_hash": self.events[-1].get("event_hash") if self.events else GENESIS_HASH,
+                }
+            recomputed = compute_event_hash(entry)
+            if entry.get("event_hash") != recomputed:
+                return {
+                    "valid": False,
+                    "entries": len(self.events),
+                    "broken_at_index": idx,
+                    "broken_event_id": entry.get("event_id"),
+                    "reason": "event_hash tampered",
+                    "head_hash": self.events[-1].get("event_hash") if self.events else GENESIS_HASH,
+                }
+            expected_prev = entry["event_hash"]
+        return {
+            "valid": True,
+            "entries": len(self.events),
+            "head_hash": expected_prev,
+        }
 
     def _fail(
         self,
@@ -1229,6 +1333,13 @@ class RelayEngine:
             self._fail(student.student_id, "SOURCE_UPDATE", "Capacity must be a number from 1 to 3.")
         if not (1 <= cap_val <= MAX_CAPACITY):
             self._fail(student.student_id, "SOURCE_UPDATE", f"Capacity must be between 1 and {MAX_CAPACITY}.")
+        priv = student.privileges()
+        if cap_val > priv["max_capacity"]:
+            self._fail(
+                student.student_id,
+                "SOURCE_UPDATE",
+                f"Honor tier {priv['tier']} ({student.honor_score()}%) allows max capacity {priv['max_capacity']}.",
+            )
 
         existing = self._find_student_active_source(student.student_id)
         if not active:
@@ -1496,12 +1607,14 @@ class RelayEngine:
         if order.order_id not in src.active_order_ids:
             src.active_order_ids.append(order.order_id)
 
+        priv = student.privileges()
+        buf_min = priv["buffer_minutes"]
         order.status = STATE_ACCEPTED
         order.source_id = src.source_id
         order.carrier_id = student.student_id
         order.batch_id = batch.batch_id
         order.accepted_at = self.now
-        order.buffer_deadline = self.now + BUFFER_MINUTES
+        order.buffer_deadline = self.now + buf_min
         order.otp = self._generate_otp()
 
         self._log_event(
@@ -1516,7 +1629,7 @@ class RelayEngine:
             message=(
                 f"{student.student_id} ({src.source_id}) accepted {order.order_id} into {batch.batch_id} "
                 f"({len(src.active_order_ids)}/{src.capacity} slots). "
-                f"5-min buffer until {format_hhmm(order.buffer_deadline)}."
+                f"{buf_min}-min buffer until {format_hhmm(order.buffer_deadline)} ({priv['tier']} tier)."
             ),
         )
         return order
@@ -1623,6 +1736,17 @@ class RelayEngine:
                 f"expected delivery {format_hhmm(eta_min)}. Cancellation is now LOCKED for both R and S."
             ),
         )
+        thermal = evaluate_thermal_freshness(order.billed_at, order.expected_delivery_time)
+        if thermal["warmth_warning"]:
+            self._log_event(
+                actor="SYSTEM",
+                action="THERMAL_WARNING",
+                ok=True,
+                order_id=order.order_id,
+                source_id=order.source_id,
+                batch_id=order.batch_id,
+                message=thermal["warmth_message"],
+            )
         return order
 
     def withdraw_by_source(self, student_id: str, order_id: str, reason: str = "") -> Order:
@@ -2056,6 +2180,102 @@ class RelayEngine:
         return order
 
     # ------------------------------------------------------------------
+    # In-App Order Chat (Unlocked ONLY after accept) & Demand Pulse
+    # ------------------------------------------------------------------
+    def send_chat_message(self, sender_id: str, order_id: str, text: str) -> dict[str, Any]:
+        """Append a message to an accepted/active order's chat thread."""
+        self._process_expiries_up_to(self.now)
+        student = self._require_student(sender_id)
+        order = self._require_order(order_id)
+
+        if order.status not in ACTIVE_ORDER_STATES:
+            self._fail(
+                student.student_id,
+                "CHAT_MESSAGE",
+                f"Chat is unlocked only while order is active after acceptance (currently {order.status}).",
+                order_id=order.order_id,
+            )
+        if student.student_id not in {order.receiver_id, order.carrier_id}:
+            self._fail(
+                student.student_id,
+                "CHAT_MESSAGE",
+                f"Only receiver {order.receiver_id} or carrier {order.carrier_id} can chat on {order.order_id}.",
+                order_id=order.order_id,
+            )
+        clean_text = (text or "").strip()
+        if not clean_text:
+            self._fail(student.student_id, "CHAT_MESSAGE", "Chat message cannot be empty.", order_id=order.order_id)
+        if len(clean_text) > MAX_CHAT_LENGTH:
+            self._fail(
+                student.student_id,
+                "CHAT_MESSAGE",
+                f"Chat message exceeds {MAX_CHAT_LENGTH} characters.",
+                order_id=order.order_id,
+            )
+
+        msg = {
+            "msg_id": f"M{len(order.messages) + 1}",
+            "sender_id": student.student_id,
+            "role": "R" if student.student_id == order.receiver_id else "S",
+            "text": clean_text,
+            "time": self.now,
+            "time_hhmm": format_hhmm(self.now),
+        }
+        order.messages.append(msg)
+        self._log_event(
+            actor=student.student_id,
+            action="CHAT_MESSAGE",
+            ok=True,
+            order_id=order.order_id,
+            source_id=order.source_id,
+            batch_id=order.batch_id,
+            message=f"{student.student_id} sent a message on {order.order_id}.",
+        )
+        return {
+            "order_id": order.order_id,
+            "message": msg,
+            "messages": list(order.messages),
+        }
+
+    def get_demand_pulse(self) -> list[dict[str, Any]]:
+        """Anonymous summary of drop spots with 2+ OPEN orders and 0 matching active sources."""
+        groups: dict[tuple[str, str], dict[str, Any]] = {}
+        for order in self.orders.values():
+            if order.status != STATE_OPEN:
+                continue
+            key = (normalize_text(order.canteen), normalize_text(order.location))
+            entry = groups.setdefault(
+                key,
+                {"canteen": order.canteen, "location": order.location, "open_count": 0},
+            )
+            entry["open_count"] += 1
+
+        pulse: list[dict[str, Any]] = []
+        for (canteen_key, loc_key), entry in groups.items():
+            if entry["open_count"] < 2:
+                continue
+            has_matching_source = any(
+                src.active
+                and normalize_text(src.canteen) == canteen_key
+                and (not normalize_text(src.destination) or normalize_text(src.destination) == loc_key)
+                for src in self.sources.values()
+            )
+            if has_matching_source:
+                continue
+            count = entry["open_count"]
+            potential_points = count * POINTS_PER_HANDOFF + (count // 3) * POINTS_BATCH_3_BONUS
+            pulse.append(
+                {
+                    "canteen": entry["canteen"],
+                    "location": entry["location"],
+                    "open_count": count,
+                    "potential_points": potential_points,
+                }
+            )
+        pulse.sort(key=lambda item: (-item["open_count"], item["canteen"], item["location"]))
+        return pulse
+
+    # ------------------------------------------------------------------
     # Role-Scoped Projections (Enforce Privacy for Source & Receiver!)
     # ------------------------------------------------------------------
     def _serialize_order_for_role(self, order: Order, viewer_id: str) -> dict[str, Any]:
@@ -2069,6 +2289,7 @@ class RelayEngine:
                 include_s_contact=is_s or (is_r and accepted_or_later),
                 s_contact=s_contact,
                 include_otp=is_r and order.status in ACTIVE_ORDER_STATES,
+                include_messages=is_r or is_s,
             ),
             "receiver_profile": self.students[order.receiver_id].public_profile(),
             "carrier_profile": (
@@ -2116,11 +2337,14 @@ class RelayEngine:
             "students": [s.public_profile() for s in self.students.values()],
             "me": {
                 **student.public_profile(),
+                "honor_tier": student.honor_tier(),
+                "privileges": student.privileges(),
                 "contact_number": student.contact_number,
                 "points_balance": self.get_points_balance(student.student_id),
             },
             "active_source": active_src.to_dict(include_contact=True) if active_src else None,
             "offered_orders": offered_orders,
+            "demand_pulse": self.get_demand_pulse(),
             "open_orders": open_orders,
             "my_carrier_orders": my_carrier_orders,
         }
@@ -2151,6 +2375,8 @@ class RelayEngine:
             "students": [s.public_profile() for s in self.students.values()],
             "me": {
                 **student.public_profile(),
+                "honor_tier": student.honor_tier(),
+                "privileges": student.privileges(),
                 "contact_number": student.contact_number,
                 "points_balance": self.get_points_balance(student.student_id),
             },
@@ -2169,6 +2395,7 @@ class RelayEngine:
                         include_s_contact=True,
                         s_contact=s_contact,
                         include_otp=True,
+                        include_messages=True,
                     ),
                     "receiver_profile": self.students[o.receiver_id].public_profile(),
                     "carrier_profile": (
@@ -2184,7 +2411,12 @@ class RelayEngine:
             for src in reversed(list(self.sources.values()))
         ]
         students_out = [
-            {**s.public_profile(), "points_balance": self.get_points_balance(s.student_id)}
+            {
+                **s.public_profile(),
+                "honor_tier": s.honor_tier(),
+                "privileges": s.privileges(),
+                "points_balance": self.get_points_balance(s.student_id),
+            }
             for s in self.students.values()
         ]
         return {
@@ -2196,6 +2428,8 @@ class RelayEngine:
             "sources": sources_out,
             "batches": [b.to_dict() for b in reversed(list(self.batches.values()))],
             "orders": orders_out,
+            "demand_pulse": self.get_demand_pulse(),
             "rewards_ledger": list(reversed(self.rewards_ledger)),
             "events": list(reversed(self.events)),
+            "audit_head_hash": self.events[-1]["event_hash"] if self.events else GENESIS_HASH,
         }
