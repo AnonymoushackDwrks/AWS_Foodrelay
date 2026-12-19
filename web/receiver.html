@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>FoodRelay — Receiver (R)</title>
   <link rel="stylesheet" href="/static/styles.css" />
+  <script type="module" src="/static/map.js"></script>
 </head>
 <body>
   <header class="topbar">
@@ -68,6 +69,9 @@
               <input id="rContact" placeholder="9000000001" required />
             </div>
           </div>
+          <section class="campus-map" data-campus-map="rLocation" data-campus-pickup="rCanteen" aria-label="Campus map">
+            <p class="muted" data-map-status role="status">Campus map unavailable. Enter a destination manually.</p>
+          </section>
           <div class="row" style="margin-top:12px;">
             <button type="submit" class="primary">Submit Request</button>
           </div>
@@ -103,6 +107,7 @@
       const url = new URL(window.location.href);
       url.searchParams.set("student", sid);
       history.replaceState({}, "", url);
+      document.getElementById("orderForm").dispatchEvent(new Event("foodrelay:student-changed"));
       poll();
     }
 
