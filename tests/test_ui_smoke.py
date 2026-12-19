@@ -18,6 +18,7 @@ const markup = fs.readFileSync(`web/${page}.html`, "utf8");
 function makeElement(tagName) {
   return {
     tagName: tagName.toUpperCase(),
+    dataset: {},
     textContent: "",
     innerHTML: "",
     handlers: {},
@@ -33,6 +34,7 @@ function makeElement(tagName) {
       this.handlers[event] = previous
         ? (...args) => { previous(...args); return handler(...args); } : handler;
     },
+    dispatchEvent(event) { return this.handlers[event.type]?.(event); },
     append(...children) { this.children.push(...children); },
     replaceChildren(...children) {
       this.innerHTML = "";
@@ -63,6 +65,7 @@ const context = vm.createContext({
   window: { location },
   history: { replaceState() {} },
   URL, URLSearchParams, AbortController,
+  Event: class Event { constructor(type) { this.type = type; } },
   Date: { now: () => nowMs },
   confirm() { return true; },
   setInterval(tick) { context.tick = tick; },

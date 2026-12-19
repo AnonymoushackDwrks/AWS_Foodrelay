@@ -49,6 +49,9 @@ function fixture(page) {
       tagName: tag.toUpperCase(), ownerDocument: doc,
       dataset: {}, handlers: {}, children: [], value: "", textContent: "", innerHTML: "",
       append(node) { node.parent = this; this.children.push(node); },
+      replaceChildren(...children) { this.children = children; },
+      close() { this.open = false; },
+      showModal() { this.open = true; },
       insertBefore(node, next) { node.parent = this; this.children.splice(this.children.indexOf(next), 0, node); },
       remove() {
         if (this.parent) this.parent.children.splice(this.parent.children.indexOf(this), 1);
@@ -115,10 +118,14 @@ function leafletFixture() {
 function startPage({ doc, markup, url }) {
   const requests = [];
   const context = vm.createContext({
-    document: doc, window: { location: url }, URL, URLSearchParams, Event,
+    document: doc, window: { location: url }, URL, URLSearchParams, Event, AbortController,
+    Date: { now: () => 0 }, setTimeout() {}, clearTimeout() {},
     history: { replaceState(_state, _title, next) { url.href = next.href; } },
     setInterval() {},
     fetch(path, options) {
+      if (path === "/api/demand-pulse") {
+        return Promise.resolve({ ok: false, status: 404 });
+      }
       return new Promise((resolve) => requests.push({ path, options, resolve }));
     },
   });

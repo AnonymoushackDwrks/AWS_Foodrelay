@@ -492,8 +492,9 @@ def make_handler(engine: RelayEngine, lock: threading.Lock, store: StateStore):
                         return
 
                     if path == "/api/orders/cancel-respond":
+                        method_name = "respond_to_cancel_request" if hasattr(engine, "respond_to_cancel_request") else "respond_mutual_cancel"
                         ok, result = _call_engine_method(
-                            "respond_mutual_cancel",
+                            method_name,
                             "#1 (P1-CORE-1)",
                             actor_id=body.get("actor_id", ""),
                             order_id=body.get("order_id", ""),

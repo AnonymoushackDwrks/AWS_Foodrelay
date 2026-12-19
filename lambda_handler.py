@@ -336,9 +336,10 @@ def handle_event(
                 return _json_response(501, result)
             payload = {"ok": True, **(result if isinstance(result, dict) else {"order_id": result.order_id, "status": result.status})}
         elif path == "/api/orders/cancel-respond":
+            method_name = "respond_to_cancel_request" if hasattr(engine, "respond_to_cancel_request") else "respond_mutual_cancel"
             ok, result = _call_phase1(
                 engine,
-                "respond_mutual_cancel",
+                method_name,
                 "#1 (P1-CORE-1)",
                 actor_id=body.get("actor_id", ""),
                 order_id=body.get("order_id", ""),

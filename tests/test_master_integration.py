@@ -29,7 +29,7 @@ class Phase1StubEngine(RelayEngine):
     def request_mutual_cancel(self, actor_id: str, order_id: str, reason: str = "") -> dict:
         return {"order_id": order_id, "requested_by": actor_id, "status": "CANCEL_REQUESTED", "reason": reason}
 
-    def respond_mutual_cancel(self, actor_id: str, order_id: str, approve: bool, note: str = "") -> dict:
+    def respond_to_cancel_request(self, actor_id: str, order_id: str, approve: bool, note: str = "") -> dict:
         return {"order_id": order_id, "status": "CANCELLED_MUTUAL" if approve else "MANUAL_REVIEW", "note": note}
 
     def send_chat_message(self, sender_id: str, order_id: str, text: str) -> dict:
@@ -71,24 +71,24 @@ class TestMasterIntegration(unittest.TestCase):
         except error.HTTPError as exc:
             return exc.code, json.loads(exc.read().decode("utf-8")), dict(exc.headers)
 
-    def test_phase1_routes_501_before_merge_and_demand_pulse_fallback(self) -> None:
+    def test_phase1_routes_live_after_merge_and_demand_pulse(self) -> None:
         server, thread, base = self._start_server(RelayEngine(seed=1))
         try:
-            # All 5 mutating Phase 1 routes return clean 501 JSON
+            # Phase 1 (#1-#2) is merged: routes execute real domain logic (400 on missing order, 200 on audit verify)
             for path, body in [
-                ("/api/orders/dispatch", {"order_id": "O1"}),
-                ("/api/orders/offer-respond", {"student_id": "ST04", "order_id": "O1", "accept": True}),
-                ("/api/orders/cancel-request", {"actor_id": "ST01", "order_id": "O1", "reason": "late"}),
-                ("/api/orders/cancel-respond", {"actor_id": "ST04", "order_id": "O1", "approve": True}),
-                ("/api/orders/chat", {"sender_id": "ST01", "order_id": "O1", "text": "At gate"}),
+                ("/api/orders/dispatch", {"order_id": "O999"}),
+                ("/api/orders/offer-respond", {"student_id": "ST04", "order_id": "O999", "accept": True}),
+                ("/api/orders/cancel-request", {"actor_id": "ST01", "order_id": "O999", "reason": "late"}),
+                ("/api/orders/cancel-respond", {"actor_id": "ST04", "order_id": "O999", "approve": True}),
+                ("/api/orders/chat", {"sender_id": "ST01", "order_id": "O999", "text": "At gate"}),
             ]:
                 status, res, _ = self._post_json(f"{base}{path}", body)
-                self.assertEqual(status, 501, path)
-                self.assertEqual(res.get("code"), "PHASE1_PENDING", path)
+                self.assertEqual(status, 400, path)
+                self.assertFalse(res.get("ok"), path)
 
             status, res = self._get_json(f"{base}/api/audit/verify")
-            self.assertEqual(status, 501)
-            self.assertEqual(res.get("code"), "PHASE1_PENDING")
+            self.assertEqual(status, 200)
+            self.assertTrue(res.get("valid"))
 
             # Demand pulse fallback aggregates 2+ OPEN orders with 0 active sources anonymously
             self._post_json(f"{base}/api/orders", {"receiver_id": "ST01", "food": "Pasta", "location": "H3 Gate", "earliest_delivery": "20:05", "latest_delivery": "20:25", "contact_number": "91"})

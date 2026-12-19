@@ -200,13 +200,13 @@ class TestAwsStoreAndLambda(unittest.TestCase):
         self.assertEqual(res["statusCode"], 409)
         self.assertEqual(json.loads(res["body"])["code"], "CONCURRENCY_CONFLICT")
 
-        # Phase 1 unmerged route returns clean 501
+        # Phase 1 route is now merged: dispatching unknown order returns clean 400 RelayError
         p1 = lambda_handler.handle_event(
-            apigw_v2_event("POST", "/api/orders/dispatch", {"order_id": "O1"}),
+            apigw_v2_event("POST", "/api/orders/dispatch", {"order_id": "O999"}),
             store=self.store,
         )
-        self.assertEqual(p1["statusCode"], 501)
-        self.assertEqual(json.loads(p1["body"])["code"], "PHASE1_PENDING")
+        self.assertEqual(p1["statusCode"], 400)
+        self.assertFalse(json.loads(p1["body"])["ok"])
 
 
 if __name__ == "__main__":
