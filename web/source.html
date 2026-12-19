@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>FoodRelay — Source (S)</title>
   <link rel="stylesheet" href="/static/styles.css" />
+  <script type="module" src="/static/map.js"></script>
 </head>
 <body>
   <header class="topbar">
@@ -84,6 +85,9 @@
           <div style="margin-top:10px;">
             <label for="sDest">Destination (optional free text — NO default hostel)</label>
             <input id="sDest" placeholder="e.g. H3 Gate, Library, AB1..." />
+            <section class="campus-map" data-campus-map="sDest" data-campus-pickup="sCanteen" data-campus-walk="sWalk" aria-label="Campus map">
+              <p class="muted" data-map-status role="status">Campus map unavailable. Enter a destination manually.</p>
+            </section>
           </div>
           <div class="row" style="margin-top:12px;">
             <button type="submit" class="success" id="btnGoActive">Turn ON / Update Active</button>
@@ -171,6 +175,7 @@
       const url = new URL(window.location.href);
       url.searchParams.set("student", sid);
       history.replaceState({}, "", url);
+      document.getElementById("sourceForm").dispatchEvent(new Event("foodrelay:student-changed"));
       poll();
     }
 
@@ -266,9 +271,18 @@
         document.getElementById("sCanteen").value = src ? src.canteen : data.default_canteen;
         document.getElementById("sCapacity").value = src ? String(src.capacity) : "3";
         document.getElementById("sLeave").value = src && src.approx_leave_time_hhmm ? src.approx_leave_time_hhmm : "";
-        document.getElementById("sWalk").value = src && src.walk_minutes ? src.walk_minutes : "";
-        document.getElementById("sDest").value = src ? src.destination : "";
+        const walk = document.getElementById("sWalk");
+        if (walk.dataset.campusMapDraft !== window.location.search) {
+          walk.value = src && src.walk_minutes ? src.walk_minutes : "";
+          delete walk.dataset.campusMapDraft;
+        }
+        const destination = document.getElementById("sDest");
+        if (destination.dataset.campusMapSelection !== window.location.search) {
+          destination.value = src ? src.destination : "";
+          delete destination.dataset.campusMapSelection;
+        }
         formSeededFor = currentStudent;
+        document.getElementById("sourceForm").dispatchEvent(new Event("foodrelay:route-context"));
       }
 
       const myContainer = document.getElementById("myCarrierOrders");
