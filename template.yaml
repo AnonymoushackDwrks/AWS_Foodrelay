@@ -1,0 +1,66 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: FoodRelay Serverless Backend (DynamoDB + Lambda + HTTP API Gateway)
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 15
+    MemorySize: 256
+    Environment:
+      Variables:
+        FOODRELAY_TABLE: !Ref FoodRelayStateTable
+  HttpApi:
+    CorsConfiguration:
+      AllowOrigins:
+        - "*"
+      AllowHeaders:
+        - Content-Type
+        - Idempotency-Key
+      AllowMethods:
+        - GET
+        - POST
+        - OPTIONS
+
+Resources:
+  FoodRelayStateTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-state"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: ttl_epoch
+        Enabled: true
+
+  FoodRelayApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: lambda_handler.handler
+      Description: Pure RelayEngine wrapped behind API Gateway HTTP v2 with DynamoDB optimistic locking
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref FoodRelayStateTable
+      Events:
+        ApiCatchAll:
+          Type: HttpApi
+          Properties:
+            Path: /api/{proxy+}
+            Method: ANY
+
+Outputs:
+  ApiUrl:
+    Description: Live HTTP API Gateway endpoint URL
+    Value: !Sub "https://${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  TableName:
+    Description: DynamoDB single-table name
+    Value: !Ref FoodRelayStateTable
+  FunctionArn:
+    Description: FoodRelay Lambda function ARN
+    Value: !GetAtt FoodRelayApiFunction.Arn
