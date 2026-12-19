@@ -4,6 +4,7 @@
 - **Stage Progress:** `Stage X / Y` — **`__%`** *(example: `Stage 2 / 3 — 67%`)*
 - **Role:** `[ ] core` · `[ ] ui` · `[ ] aws` · `[ ] master`
 - **Linked Issue:** `Closes #`
+- **AWS Integration Started?:** `[ ] No (Local-First)` · `[ ] In Progress (SAM/Mock)` · `[ ] Yes (Live AWS)` — **AWS Readiness Rating:** `___ / 5 ★`
 
 ---
 
