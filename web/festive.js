@@ -6,6 +6,7 @@
 (function initSantaRelayFestive(global) {
   const SNOW_KEY = "santarelay_snow_enabled";
   const SOUND_KEY = "santarelay_sound_enabled";
+  const MUSIC_KEY = "santarelay_music_enabled";
 
   function readFlag(key, fallback) {
     try {
@@ -226,6 +227,90 @@
     writeFlag(SOUND_KEY, next);
     applySoundState(next);
     if (next) playSantaChime("near");
+    return next;
+  }
+
+  /* ------------------------------------------------------------------------
+     Gentle Christmas Music-Box Loop (Default ON, starts on first user tap)
+     ------------------------------------------------------------------------ */
+  let musicTimer = null;
+  let musicArmed = false;
+  let musicStep = 0;
+
+  // Jingle Bells chorus in soft music-box frequencies (Hz, beats)
+  const XMAS_MELODY = [
+    [659.25, 1], [659.25, 1], [659.25, 2],
+    [659.25, 1], [659.25, 1], [659.25, 2],
+    [659.25, 1], [783.99, 1], [523.25, 1.5], [587.33, 0.5], [659.25, 4],
+    [698.46, 1], [698.46, 1], [698.46, 1.5], [698.46, 0.5],
+    [698.46, 1], [659.25, 1], [659.25, 1], [659.25, 0.5], [659.25, 0.5],
+    [659.25, 1], [587.33, 1], [587.33, 1], [659.25, 1], [587.33, 2], [783.99, 2],
+    [659.25, 1], [659.25, 1], [659.25, 2],
+    [659.25, 1], [659.25, 1], [659.25, 2],
+    [659.25, 1], [783.99, 1], [523.25, 1.5], [587.33, 0.5], [659.25, 4],
+    [698.46, 1], [698.46, 1], [698.46, 1.5], [698.46, 0.5],
+    [698.46, 1], [659.25, 1], [659.25, 1], [659.25, 0.5], [659.25, 0.5],
+    [783.99, 1], [783.99, 1], [698.46, 1], [587.33, 1], [523.25, 4],
+  ];
+
+  function isMusicEnabled() {
+    return readFlag(MUSIC_KEY, true);
+  }
+
+  function applyMusicState(enabled) {
+    if (typeof document === "undefined") return;
+    document.querySelectorAll?.("[data-music-toggle]").forEach((btn) => {
+      btn.setAttribute?.("aria-pressed", enabled ? "true" : "false");
+      const label = btn.querySelector?.("[data-toggle-label]");
+      if (label) label.textContent = enabled ? "🎵 Music on" : "🔇 Music off";
+    });
+  }
+
+  function stopChristmasMusic() {
+    if (musicTimer) {
+      clearTimeout(musicTimer);
+      musicTimer = null;
+    }
+  }
+
+  function scheduleNextXmasNote() {
+    stopChristmasMusic();
+    if (!isMusicEnabled()) return;
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    const [freq, beats] = XMAS_MELODY[musicStep % XMAS_MELODY.length];
+    musicStep = (musicStep + 1) % XMAS_MELODY.length;
+    const beatMs = 310;
+    const durSec = Math.max(0.14, (beats * beatMs) / 1000 * 0.88);
+    try {
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(0.026, now + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + durSec);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + durSec + 0.02);
+    } catch {}
+    musicTimer = setTimeout(scheduleNextXmasNote, beats * beatMs);
+  }
+
+  function startChristmasMusic() {
+    if (!isMusicEnabled()) return;
+    if (musicTimer) return;
+    scheduleNextXmasNote();
+  }
+
+  function toggleMusic() {
+    const next = !isMusicEnabled();
+    writeFlag(MUSIC_KEY, next);
+    applyMusicState(next);
+    if (next) startChristmasMusic();
+    else stopChristmasMusic();
     return next;
   }
 
@@ -453,8 +538,26 @@
       btn.dataset.santaBound = "1";
       btn.addEventListener("click", () => toggleSound());
     });
+    document.querySelectorAll?.("[data-music-toggle]").forEach((btn) => {
+      if (btn.dataset.santaBound) return;
+      btn.dataset.santaBound = "1";
+      btn.addEventListener("click", () => toggleMusic());
+    });
     applySnowState(isSnowEnabled());
     applySoundState(isSoundEnabled());
+    applyMusicState(isMusicEnabled());
+
+    // Arm background Christmas music cleanly on first user tap (browser autoplay policy)
+    if (!musicArmed && typeof document.addEventListener === "function") {
+      musicArmed = true;
+      const unlockMusic = () => {
+        if (isMusicEnabled()) startChristmasMusic();
+        document.removeEventListener("pointerdown", unlockMusic);
+        document.removeEventListener("keydown", unlockMusic);
+      };
+      document.addEventListener("pointerdown", unlockMusic, { passive: true });
+      document.addEventListener("keydown", unlockMusic, { passive: true });
+    }
 
     // Global tactile button sound feedback (non-intrusive, respects mute toggle)
     if (!document.__santaClickSoundWired && typeof document.addEventListener === "function") {
@@ -486,6 +589,8 @@
 
   global.santaSnowToggle = toggleSnow;
   global.santaSoundToggle = toggleSound;
+  global.santaMusicToggle = toggleMusic;
+  global.startChristmasMusic = startChristmasMusic;
   global.playSantaChime = playSantaChime;
   global.launchSantaConfetti = launchSantaConfetti;
   global.sendBrowserNotification = sendBrowserNotification;

@@ -154,10 +154,15 @@
         <button type="button" class="sr-mode-btn" id="modeSantaBtn" data-mode="santa">Santa</button>
       </div>
 
-      <button type="button" class="sr-avatar-btn" id="openProfileBtn" aria-label="Open profile">
-        <span class="sr-avatar-dot" id="headerAvatar">?</span>
-        <span class="sr-avatar-meta" id="headerPts">0 pts</span>
-      </button>
+      <div class="row" style="gap:6px;">
+        <button type="button" class="toggle-chip" data-music-toggle aria-pressed="true" title="Mute or play Christmas music" style="min-height:30px; padding:3px 9px; font-size:11.5px;">
+          <span data-toggle-label>🎵 Music on</span>
+        </button>
+        <button type="button" class="sr-avatar-btn" id="openProfileBtn" aria-label="Open profile">
+          <span class="sr-avatar-dot" id="headerAvatar">?</span>
+          <span class="sr-avatar-meta" id="headerPts">0 pts</span>
+        </button>
+      </div>
     </header>
 
     <main class="sr-main">
@@ -433,6 +438,8 @@
       <div class="row">
         <button type="button" class="toggle-chip" data-snow-toggle aria-pressed="true"><span data-toggle-label>Snow on</span></button>
         <button type="button" class="toggle-chip" data-sound-toggle aria-pressed="true"><span data-toggle-label>Chimes on</span></button>
+        <button type="button" class="toggle-chip" data-music-toggle aria-pressed="true"><span data-toggle-label>🎵 Music on</span></button>
+        <button type="button" class="sm" id="testNotifBtn">🔔 Test Alert</button>
       </div>
       <button type="button" class="danger sm" id="signOutBtn">Sign Out</button>
     </div>
@@ -766,6 +773,44 @@
     let prevSantaDeliveryStatuses = new Map();
     let prevOpenWishCount = null;
     let popupTimer = null;
+    let welcomeNotifShownFor = null;
+
+    async function triggerWelcomeNotification(displayName) {
+      if (!displayName || welcomeNotifShownFor === displayName) return;
+      welcomeNotifShownFor = displayName;
+      try {
+        if (typeof Notification !== "undefined" && Notification.permission === "default") {
+          await Notification.requestPermission();
+          syncAlertsButton();
+        }
+      } catch {}
+      const notifOk = typeof Notification !== "undefined" && Notification.permission === "granted";
+      showBigEventPopup({
+        icon: "🎄",
+        title: `Welcome to SantaRelay, ${displayName}!`,
+        subtitle: notifOk
+          ? "Notifications are ON — you'll get instant alerts for wishes & Santas."
+          : "In-app alerts are ON (tap 🔔 Alerts to enable system popups).",
+        tone: "pine",
+        chime: "near",
+      });
+    }
+
+    document.getElementById("testNotifBtn")?.addEventListener("click", async () => {
+      try {
+        if (typeof Notification !== "undefined" && Notification.permission === "default") {
+          await Notification.requestPermission();
+          syncAlertsButton();
+        }
+      } catch {}
+      showBigEventPopup({
+        icon: "🔔",
+        title: "SantaRelay test notification!",
+        subtitle: "Your sound, popups, and alerts are working.",
+        tone: "cyan",
+        chime: "near",
+      });
+    });
 
     /* =====================================================================
        POINT 6: BIG-CHANGE EVENT POPUPS + NATIVE NOTIFICATIONS
@@ -895,6 +940,7 @@
       prevWishStatuses.clear();
       prevSantaDeliveryStatuses.clear();
       prevOpenWishCount = null;
+      welcomeNotifShownFor = null;
       chat.reset();
       cancellation.reset();
       try { localStorage.removeItem(SESSION_KEY); } catch {}
@@ -1418,6 +1464,8 @@
       if (session) {
         authEl.hidden = true;
         shellEl.hidden = false;
+        if (typeof startChristmasMusic === "function") startChristmasMusic();
+        triggerWelcomeNotification(session.display_name || session.student_id);
         pollAll();
         if (!pollTimer) pollTimer = setInterval(() => { if (!polling) pollAll(); }, 1800);
       } else {
@@ -1584,10 +1632,10 @@
         const deadlineMin = Number.isInteger(o.unaccepted_deadline)
           ? o.unaccepted_deadline
           : (Number.isInteger(o.created_at) ? o.created_at + 5 : null);
-        const nowMin = currentMinutesNow();
+        const nowMin = Number.isInteger(lastReceiverData?.now) ? lastReceiverData.now : currentMinutesNow();
         const minsLeft = deadlineMin !== null ? Math.max(0, deadlineMin - nowMin) : null;
         const expireNote = minsLeft !== null
-          ? (minsLeft === 0 ? "Expiring now…" : `Expires in ~${minsLeft}m`)
+          ? (minsLeft === 0 ? "Expiring now…" : `Expires in ${minsLeft}m`)
           : "";
         const bannerCls = activeSantas === 0 ? "sr-expire-banner no-santa" : "sr-expire-banner";
         const bannerMsg = activeSantas === 0
@@ -2130,8 +2178,8 @@
           } else if (o.status === "EXPIRED") {
             showBigEventPopup({
               icon: "⏱",
-              title: "Wish expired after 5 min",
-              subtitle: "Retry anytime in 1 tap from Past Activity.",
+              title: "Wish expired — no Santa accepted in 5 min",
+              subtitle: `${o.food} moved to Past Activity. Tap Retry anytime!`,
               tone: "crimson",
               chime: "alert",
             });
