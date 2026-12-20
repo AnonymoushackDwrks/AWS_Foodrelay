@@ -241,6 +241,39 @@ class TestGpsPrivacyAndLifecycle(unittest.TestCase):
         self.assertIsNotNone(r_view["orders"][0]["bearing_deg"])
         self.assertEqual(r_view["orders"][0]["bearing_deg"] % 15, 0)
 
+        # Exact accuracy test mode (opt-in for isolated local testing only)
+        exact_view = update_gps_location(
+            self.engine,
+            self.gps_store,
+            student_id="ST04",
+            order_id=oid,
+            role="source",
+            lat=10.9041,
+            lng=76.9000,
+            accuracy_m=4.2,
+            now_epoch=t0 + 10,
+            real_gps_enabled=True,
+            exact_mode=True,
+        )
+        self.assertTrue(exact_view["exact_mode"])
+        self.assertIsInstance(exact_view["distance_m"], float)
+        self.assertIn("Exact (±4.2 m)", exact_view["accuracy_label"])
+        self.assertIn("exact_debug", exact_view)
+        self.assertAlmostEqual(exact_view["exact_debug"]["carrier"]["lat"], 10.9041)
+
+        # When real_gps_enabled=False, exact_mode is strictly forced off
+        blocked_exact = get_gps_status_for_student(
+            self.engine,
+            self.gps_store,
+            student_id="ST01",
+            role="receiver",
+            now_epoch=t0 + 12,
+            real_gps_enabled=False,
+            exact_mode=True,
+        )
+        self.assertFalse(blocked_exact["exact_mode"])
+        self.assertFalse(_collect_keys(blocked_exact) & FORBIDDEN_COORD_KEYS)
+
         stale_view = get_gps_status_for_student(
             self.engine,
             self.gps_store,
@@ -523,6 +556,14 @@ class TestGpsHttpAndAwsIntegration(unittest.TestCase):
             self.assertFalse(_collect_keys(parsed) & FORBIDDEN_COORD_KEYS)
             self.assertEqual(parsed["data"]["orders"][0]["distance_m"], 150)
 
+            # Opt-in ?exact=1 on isolated loopback server returns exact distance & debug coords
+            st_ex, raw_exact = get("/api/gps/status?role=receiver&student_id=ST01&exact=1")
+            self.assertEqual(st_ex, 200)
+            parsed_exact = json.loads(raw_exact)
+            self.assertTrue(parsed_exact["data"]["exact_mode"])
+            self.assertIn("exact_debug", parsed_exact["data"]["orders"][0])
+            self.assertIsInstance(parsed_exact["data"]["orders"][0]["distance_m"], float)
+
             # OTP verify auto-clears stored GPS record
             st, _ = post("/api/orders/verify-otp", {"student_id": "ST04", "order_id": oid, "otp": otp})
             self.assertEqual(st, 200)
@@ -629,9 +670,11 @@ class TestGpsHttpAndAwsIntegration(unittest.TestCase):
         }, real_gps_enabled=True)
         self.assertEqual(st, 200)
         st, s_ping = call("POST", "/api/gps/update", {
-            "student_id": "ST04", "order_id": oid, "role": "source", "lat": 10.9041, "lng": 76.9000, "accuracy_m": 25
+            "student_id": "ST04", "order_id": oid, "role": "source", "lat": 10.9041, "lng": 76.9000, "accuracy_m": 25, "exact": True
         }, real_gps_enabled=True)
         self.assertEqual(st, 200)
+        # AWS mode ignores exact=True unless gps_exact_test=True is explicitly injected
+        self.assertFalse(s_ping["data"]["exact_mode"])
         self.assertFalse(_collect_keys(r_pin) & FORBIDDEN_COORD_KEYS)
         self.assertFalse(_collect_keys(s_ping) & FORBIDDEN_COORD_KEYS)
 
@@ -702,6 +745,16 @@ assert.equal(mod.resolveGpsApiUrl("/api/gps/status", { getItem: (k) => k === "fo
 const start = mod.interpolateDemoPoint(0, 5);
 const end = mod.interpolateDemoPoint(5, 5);
 assert.ok(start.lat > end.lat);
+
+const mapSrc = readFileSync("web/map.js", "utf8");
+const mapMod = await import(`data:text/javascript;base64,${Buffer.from(mapSrc).toString("base64")}`);
+const metrics = mapMod.computeExactMapMetrics(
+  { lat: 10.9027, lng: 76.9006 },
+  { lat: 10.9041, lng: 76.9000 },
+);
+assert.ok(metrics.distance_m > 160 && metrics.distance_m < 180);
+assert.equal(typeof metrics.bearing_deg, "number");
+assert.equal(mapMod.HIGH_ACCURACY_GEO_OPTIONS.maximumAge, 0);
 """
         proc = subprocess.run([node, "--input-type=module", "-e", script], cwd=ROOT, capture_output=True, text=True, timeout=15)
         self.assertEqual(proc.returncode, 0, proc.stderr)

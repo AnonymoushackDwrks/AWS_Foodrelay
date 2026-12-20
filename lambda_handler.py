@@ -237,6 +237,7 @@ def handle_event(
     gps_store: GpsStore | None = None,
     gps_enabled: bool | None = None,
     real_gps_enabled: bool | None = None,
+    gps_exact_test: bool | None = None,
 ) -> dict[str, Any]:
     """Testable Lambda core entrypoint accepting an optional StateStore."""
     active_store = _resolve_store(store)
@@ -250,6 +251,19 @@ def handle_event(
     else:
         # Without signed session tokens, keep real GPS tracking disabled in AWS mode unless explicitly enabled for testing.
         active_real_gps_enabled = backend_mode != "aws"
+
+    def _resolve_exact(requested: Any) -> bool:
+        if not active_real_gps_enabled or backend_mode == "aws":
+            return bool(gps_exact_test) if gps_exact_test is not None and active_real_gps_enabled else False
+        if gps_exact_test is False:
+            return False
+        if isinstance(requested, bool):
+            return requested
+        clean = str(requested or "").strip().lower()
+        if clean in {"1", "true", "yes", "on"}:
+            return True
+        return bool(gps_exact_test)
+
     method, path = _extract_method_and_path(event)
 
     if method == "OPTIONS":
@@ -315,6 +329,7 @@ def handle_event(
                     role=qs.get("role", "receiver"),
                     order_id=qs.get("order_id"),
                     real_gps_enabled=active_real_gps_enabled,
+                    exact_mode=_resolve_exact(qs.get("exact")),
                 )
                 return _json_response(200, {"ok": True, "data": data}, backend_mode=backend_mode)
         except RelayError as exc:
@@ -355,6 +370,7 @@ def handle_event(
                 accuracy_m=body.get("accuracy_m"),
                 simulated=bool(body.get("simulated", False)),
                 real_gps_enabled=active_real_gps_enabled,
+                exact_mode=_resolve_exact(body.get("exact")),
             )
             return _json_response(200, {"ok": True, "data": radar}, backend_mode=backend_mode)
         if path == "/api/gps/stop":
@@ -367,6 +383,7 @@ def handle_event(
                 order_id=body.get("order_id", ""),
                 role=body.get("role", ""),
                 real_gps_enabled=active_real_gps_enabled,
+                exact_mode=_resolve_exact(body.get("exact")),
             )
             return _json_response(200, {"ok": True, "data": radar}, backend_mode=backend_mode)
 

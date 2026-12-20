@@ -13,6 +13,7 @@ const AWS_URL_KEY = "foodrelay_aws_api_url";
 const REAL_SESSION_KEY = "santarelay_session_v1";
 const POLL_INTERVAL_MS = 2500;
 const MIN_PING_GAP_MS = 3000;
+const EXACT_MIN_PING_GAP_MS = 1000;
 const DEMO_DROP_PIN = { lat: 10.9027, lng: 76.9006, accuracy_m: 15 };
 const DEMO_START_PIN = { lat: 10.9062, lng: 76.8990, accuracy_m: 20 };
 
@@ -387,6 +388,40 @@ function injectStyles(doc) {
     }
     .sr-gps-demo-details summary { cursor: pointer; }
     .sr-gps-demo-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .sr-gps-exact-row {
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 11.5px;
+      color: var(--subtle, #8fa6c2);
+    }
+    .sr-gps-exact-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      color: var(--candlelight, #f5c451);
+      font-weight: 600;
+    }
+    .sr-gps-exact-box {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px dashed rgba(245, 196, 81, 0.55);
+      background: rgba(245, 196, 81, 0.08);
+      font-family: var(--font-mono, monospace);
+      font-size: 11.5px;
+      color: #fde68a;
+      overflow-wrap: anywhere;
+    }
+    .sr-gps-exact-box a {
+      color: var(--frost-cyan, #67e8f9);
+      text-decoration: underline;
+      margin-left: 6px;
+    }
   `;
   doc.head.append(style);
 }
@@ -432,7 +467,7 @@ function makeOrderMarkup(order, role, state) {
   );
   const metaParts = [`${order.order_id} · ${order.food || "Order"} → ${order.location || "Campus drop"}`];
   if (order.eta_label) metaParts.push(order.eta_label);
-  if (order.bearing_label && order.distance_m > 25) metaParts.push(`Dir ${order.bearing_label}`);
+  if (order.bearing_label && (order.distance_m > 25 || order.exact_mode)) metaParts.push(`Dir ${order.bearing_label}`);
 
   const chips = [];
   const avail = availabilityLabel(role, order, state);
@@ -506,6 +541,22 @@ function makeOrderMarkup(order, role, state) {
     ? `<details class="sr-gps-demo-details"${state.availabilityState === "denied" || state.availabilityState === "unavailable" || order.real_gps_enabled === false ? " open" : ""}><summary>Simulated GPS Demo Mode (separate from real GPS)</summary><div class="sr-gps-demo-row">${demoControls}</div></details>`
     : "";
 
+  let exactDebugHtml = "";
+  if (order.exact_mode && order.exact_debug) {
+    const c = order.exact_debug.carrier;
+    const r = order.exact_debug.receiver;
+    const lines = [];
+    if (c) {
+      lines.push(`Santa: ${c.lat.toFixed(6)}, ${c.lng.toFixed(6)} (±${c.accuracy_m ?? "?"} m) <a href="https://maps.google.com/?q=${c.lat},${c.lng}" target="_blank" rel="noopener">Maps ↗</a>`);
+    }
+    if (r) {
+      lines.push(`Drop: ${r.lat.toFixed(6)}, ${r.lng.toFixed(6)} (±${r.accuracy_m ?? "?"} m) <a href="https://maps.google.com/?q=${r.lat},${r.lng}" target="_blank" rel="noopener">Maps ↗</a>`);
+    }
+    if (lines.length) {
+      exactDebugHtml = `<div class="sr-gps-exact-box"><strong>🧪 Exact Test Mode (Privacy Off):</strong><br/>${lines.join("<br/>")}</div>`;
+    }
+  }
+
   return `
     <div class="sr-gps-order-item" data-gps-order="${escapeHtml(order.order_id)}">
       <div class="sr-gps-main-row">
@@ -521,6 +572,7 @@ function makeOrderMarkup(order, role, state) {
       ${progressBar}
       <div class="sr-gps-actions">${buttons.join("")}</div>
       ${noticeHtml}
+      ${exactDebugHtml}
       ${demoHtml}
     </div>
   `;
@@ -598,6 +650,12 @@ export function mountGpsRadar(doc = globalThis.document, win = globalThis.window
       </p>
       ${isInsecure ? `<p class="sr-gps-https-warn" role="alert">Live GPS requires HTTPS in browsers (localhost and AWS HTTPS work automatically). Simulated Demo Mode remains available below.</p>` : ""}
       <div id="gpsRadarBody"></div>
+      <div class="sr-gps-exact-row">
+        <label class="sr-gps-exact-toggle" title="Local testing only: disables rounding and shows exact meters, 1° bearing, and coordinates">
+          <input type="checkbox" id="gpsExactToggle" data-gps-exact-toggle />
+          <span>🧪 Exact Accuracy Test (Local only · disables privacy rounding)</span>
+        </label>
+      </div>
     </div>
   `;
 
@@ -626,6 +684,7 @@ export function mountGpsRadar(doc = globalThis.document, win = globalThis.window
     pollEpoch: 0,
     collapsed: false,
     gpsDisabled: false,
+    exactMode: false,
     availabilityState: "ready",
     orders: [],
     feedbackByOrder: new Map(),
@@ -694,6 +753,7 @@ export function mountGpsRadar(doc = globalThis.document, win = globalThis.window
       lng: coords.lng,
       accuracy_m: coords.accuracy_m ?? null,
       simulated,
+      exact: state.exactMode,
     });
     if (state.studentId !== reqSid || state.role !== reqRole) return;
     state.feedbackByOrder.delete(orderId);
@@ -735,8 +795,9 @@ export function mountGpsRadar(doc = globalThis.document, win = globalThis.window
           accuracy_m: pos.coords.accuracy,
         };
         state.pendingWatchCoords = coords;
+        const minGap = state.exactMode ? EXACT_MIN_PING_GAP_MS : MIN_PING_GAP_MS;
         const elapsed = Date.now() - state.lastSentAt;
-        if (elapsed >= MIN_PING_GAP_MS) {
+        if (elapsed >= minGap) {
           if (state.pendingWatchTimer !== null) {
             win.clearTimeout?.(state.pendingWatchTimer);
             state.pendingWatchTimer = null;
@@ -746,7 +807,7 @@ export function mountGpsRadar(doc = globalThis.document, win = globalThis.window
           state.pendingWatchTimer = win.setTimeout(() => {
             state.pendingWatchTimer = null;
             flushWatchCoords();
-          }, MIN_PING_GAP_MS - elapsed);
+          }, minGap - elapsed);
         }
       },
       (err) => {
@@ -760,7 +821,7 @@ export function mountGpsRadar(doc = globalThis.document, win = globalThis.window
           stopBrowserWatch();
         }
       },
-      { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 },
     );
     render();
   }
@@ -793,7 +854,7 @@ export function mountGpsRadar(doc = globalThis.document, win = globalThis.window
           : "GPS pin unavailable right now. Use Demo Mode or enter landmark manually.";
         setFeedback(orderId, msg, true);
       },
-      { enableHighAccuracy: true, maximumAge: 10000, timeout: 10000 },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 },
     );
   }
 
@@ -804,6 +865,7 @@ export function mountGpsRadar(doc = globalThis.document, win = globalThis.window
         student_id: state.studentId,
         order_id: orderId,
         role: state.role,
+        exact: state.exactMode,
       });
       state.feedbackByOrder.delete(orderId);
       state.demoStepByOrder.delete(orderId);
@@ -924,7 +986,7 @@ export function mountGpsRadar(doc = globalThis.document, win = globalThis.window
     state.inFlight = true;
     try {
       const url = resolveGpsApiUrl(
-        `/api/gps/status?role=${encodeURIComponent(reqRole)}&student_id=${encodeURIComponent(reqSid)}`,
+        `/api/gps/status?role=${encodeURIComponent(reqRole)}&student_id=${encodeURIComponent(reqSid)}${state.exactMode ? "&exact=1" : ""}`,
         win.localStorage,
       );
       const res = await win.fetch(url, { cache: "no-store", signal: controller?.signal });
@@ -957,6 +1019,13 @@ export function mountGpsRadar(doc = globalThis.document, win = globalThis.window
       state.inFlight = false;
     }
   }
+
+  card.addEventListener("change", (ev) => {
+    const exactBox = ev.target?.closest?.("[data-gps-exact-toggle]");
+    if (!exactBox) return;
+    state.exactMode = Boolean(exactBox.checked);
+    poll();
+  });
 
   card.addEventListener("click", (ev) => {
     const collapseBtn = ev.target?.closest?.("[data-gps-toggle-collapse]");
