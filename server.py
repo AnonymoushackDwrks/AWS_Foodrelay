@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import mimetypes
+import os
 import threading
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -21,6 +22,17 @@ from urllib.parse import parse_qs, urlparse
 from demo_scenarios import (
     compute_demand_pulse_fallback as _compute_demand_pulse_fallback,
     run_demo_scenario as _run_demo_scenario,
+)
+from gps_radar import (
+    GpsStore,
+    InMemoryGpsStore,
+    TERMINAL_CLEAR_STATES,
+    clear_gps_for_all_orders,
+    clear_gps_for_order,
+    get_gps_status_for_student,
+    parse_env_bool,
+    stop_gps_sharing,
+    update_gps_location,
 )
 from relay import DEFAULT_CANTEEN, DEFAULT_CAPACITY, RelayEngine, RelayError
 from store import InMemoryStore, StateStore
@@ -43,7 +55,17 @@ def run_demo_scenario(engine: RelayEngine, lock: threading.Lock, name: str) -> d
     return _run_demo_scenario(engine, name, lock=lock)
 
 
-def make_handler(engine: RelayEngine, lock: threading.Lock, store: StateStore):
+def make_handler(
+    engine: RelayEngine,
+    lock: threading.Lock,
+    store: StateStore,
+    gps_store: GpsStore | None = None,
+    gps_enabled: bool | None = None,
+    real_gps_enabled: bool | None = None,
+):
+    active_gps_store: GpsStore = gps_store if gps_store is not None else InMemoryGpsStore()
+    active_gps_enabled = parse_env_bool("FOODRELAY_GPS_ENABLED", True) if gps_enabled is None else bool(gps_enabled)
+    active_real_gps_enabled = parse_env_bool("FOODRELAY_ALLOW_REAL_GPS", True) if real_gps_enabled is None else bool(real_gps_enabled)
     idempotency_cache: dict[tuple[str, str], tuple[int, dict[str, Any]]] = {}
 
     def persist_locked() -> None:
@@ -180,6 +202,23 @@ def make_handler(engine: RelayEngine, lock: threading.Lock, store: StateStore):
                         pulse = result if ok else _compute_demand_pulse_fallback(engine)
                         self._send_json(HTTPStatus.OK, {"ok": True, "data": pulse})
                         return
+                    if path == "/api/gps/status":
+                        if not active_gps_enabled:
+                            self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "error": "GPS tracking is disabled.", "gps_enabled": False})
+                            return
+                        role = (qs.get("role") or ["receiver"])[0]
+                        student_id = (qs.get("student_id") or [""])[0]
+                        order_id = (qs.get("order_id") or [None])[0]
+                        data = get_gps_status_for_student(
+                            engine,
+                            active_gps_store,
+                            student_id=student_id,
+                            role=role,
+                            order_id=order_id,
+                            real_gps_enabled=active_real_gps_enabled,
+                        )
+                        self._send_json(HTTPStatus.OK, {"ok": True, "data": data})
+                        return
             except RelayError as exc:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
                 return
@@ -230,6 +269,7 @@ def make_handler(engine: RelayEngine, lock: threading.Lock, store: StateStore):
                             order_id=body.get("order_id", ""),
                             reason=body.get("reason", ""),
                         )
+                        clear_gps_for_order(active_gps_store, order.order_id)
                         persist_locked()
                         self._send_json(HTTPStatus.OK, {"ok": True, "order_id": order.order_id, "status": order.status})
                         return
@@ -285,6 +325,7 @@ def make_handler(engine: RelayEngine, lock: threading.Lock, store: StateStore):
                             order_id=body.get("order_id", ""),
                             reason=body.get("reason", ""),
                         )
+                        clear_gps_for_order(active_gps_store, order.order_id)
                         persist_locked()
                         self._send_json(HTTPStatus.OK, {"ok": True, "order_id": order.order_id, "status": order.status})
                         return
@@ -304,6 +345,7 @@ def make_handler(engine: RelayEngine, lock: threading.Lock, store: StateStore):
                             order_id=body.get("order_id", ""),
                             otp=body.get("otp", ""),
                         )
+                        clear_gps_for_order(active_gps_store, order.order_id)
                         persist_locked()
                         self._send_json(HTTPStatus.OK, {"ok": True, "order_id": order.order_id, "status": order.status})
                         return
@@ -325,6 +367,7 @@ def make_handler(engine: RelayEngine, lock: threading.Lock, store: StateStore):
                             order_id=body.get("order_id", ""),
                             reason=body.get("reason", ""),
                         )
+                        clear_gps_for_order(active_gps_store, order.order_id)
                         persist_locked()
                         self._send_json(HTTPStatus.OK, {"ok": True, "order_id": order.order_id, "status": order.status})
                         return
@@ -335,6 +378,8 @@ def make_handler(engine: RelayEngine, lock: threading.Lock, store: StateStore):
                             outcome=body.get("outcome", ""),
                             resolution_note=body.get("resolution_note", ""),
                         )
+                        if order.status in TERMINAL_CLEAR_STATES:
+                            clear_gps_for_order(active_gps_store, order.order_id)
                         persist_locked()
                         self._send_json(HTTPStatus.OK, {"ok": True, "order_id": order.order_id, "status": order.status})
                         return
@@ -434,6 +479,8 @@ def make_handler(engine: RelayEngine, lock: threading.Lock, store: StateStore):
                             return
                         persist_locked()
                         payload = result if isinstance(result, dict) else {"order_id": result.order_id, "status": result.status}
+                        if payload.get("status") in TERMINAL_CLEAR_STATES:
+                            clear_gps_for_order(active_gps_store, payload.get("order_id"))
                         self._send_cached_or_json(HTTPStatus.OK, {"ok": True, **payload}, cache_key)
                         return
 
@@ -519,7 +566,42 @@ def make_handler(engine: RelayEngine, lock: threading.Lock, store: StateStore):
                         self._send_json(HTTPStatus.OK, {"ok": True, "account": account})
                         return
 
+                    if path == "/api/gps/update":
+                        if not active_gps_enabled:
+                            self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "error": "GPS tracking is disabled.", "gps_enabled": False})
+                            return
+                        radar = update_gps_location(
+                            engine,
+                            active_gps_store,
+                            student_id=body.get("student_id", ""),
+                            order_id=body.get("order_id", ""),
+                            role=body.get("role", ""),
+                            lat=body.get("lat"),
+                            lng=body.get("lng"),
+                            accuracy_m=body.get("accuracy_m"),
+                            simulated=bool(body.get("simulated", False)),
+                            real_gps_enabled=active_real_gps_enabled,
+                        )
+                        self._send_json(HTTPStatus.OK, {"ok": True, "data": radar})
+                        return
+
+                    if path == "/api/gps/stop":
+                        if not active_gps_enabled:
+                            self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "error": "GPS tracking is disabled.", "gps_enabled": False})
+                            return
+                        radar = stop_gps_sharing(
+                            engine,
+                            active_gps_store,
+                            student_id=body.get("student_id", ""),
+                            order_id=body.get("order_id", ""),
+                            role=body.get("role", ""),
+                            real_gps_enabled=active_real_gps_enabled,
+                        )
+                        self._send_json(HTTPStatus.OK, {"ok": True, "data": radar})
+                        return
+
                     if path == "/api/reset":
+                        clear_gps_for_all_orders(engine, active_gps_store)
                         engine.reset()
                         store.clear()
                         idempotency_cache.clear()
@@ -543,13 +625,31 @@ def create_server(
     port: int = 8000,
     engine: RelayEngine | None = None,
     store: StateStore | None = None,
+    gps_store: GpsStore | None = None,
+    gps_enabled: bool | None = None,
+    real_gps_enabled: bool | None = None,
 ) -> ThreadingHTTPServer:
     shared_engine = engine if engine is not None else RelayEngine()
     shared_store = store if store is not None else InMemoryStore()
+    shared_gps_store = gps_store if gps_store is not None else InMemoryGpsStore()
+    if real_gps_enabled is None:
+        if os.environ.get("FOODRELAY_ALLOW_REAL_GPS", "").strip():
+            resolved_real_gps = parse_env_bool("FOODRELAY_ALLOW_REAL_GPS", False)
+        else:
+            resolved_real_gps = host in {"127.0.0.1", "localhost", "::1"}
+    else:
+        resolved_real_gps = bool(real_gps_enabled)
     ver, _ = shared_store.load()
     shared_store.save(shared_engine.to_snapshot(), expected_version=ver)
     shared_lock = threading.Lock()
-    handler = make_handler(shared_engine, shared_lock, shared_store)
+    handler = make_handler(
+        shared_engine,
+        shared_lock,
+        shared_store,
+        gps_store=shared_gps_store,
+        gps_enabled=gps_enabled,
+        real_gps_enabled=resolved_real_gps,
+    )
     return ThreadingHTTPServer((host, port), handler)
 
 
