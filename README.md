@@ -7,8 +7,8 @@
 <br />
 
 <p>
-  <a href="https://github.com/AnonymoushackDwrks/AWS_Foodrelay/actions/workflows/ci.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/AnonymoushackDwrks/AWS_Foodrelay/ci.yml?branch=main&style=for-the-badge&label=CI&color=1F8A70&labelColor=0B1526" alt="CI Status" />
+  <a href="https://github.com/AnonymoushackDwrks/SantaRelay/actions/workflows/ci.yml">
+    <img src="https://img.shields.io/github/actions/workflow/status/AnonymoushackDwrks/SantaRelay/ci.yml?branch=main&style=for-the-badge&label=CI&color=1F8A70&labelColor=0B1526" alt="CI Status" />
   </a>
   <img src="https://img.shields.io/badge/Winter_Hacks-AWS_Builder_Center-F5C451?style=for-the-badge&labelColor=0B1526" alt="Winter Hacks" />
   <img src="https://img.shields.io/badge/Python-3.12+-3776AB?style=for-the-badge&logo=python&logoColor=white&labelColor=0B1526" alt="Python 3.12+" />
@@ -227,7 +227,7 @@ After deploying, paste the `WebUrl` output into **Monitor → Backend API → Li
 ## <a id="project-map"></a>🗂️ Repository Map &amp; Docs
 
 ```text
-AWS_Foodrelay/
+SantaRelay/
 ├── assets/                   # README visuals (banner, journey art, live screenshots, SVGs)
 ├── web/                      # Installable SantaRelay PWA (index, source, receiver, monitor, sw.js)
 ├── relay.py                  # Pure Python domain engine (matching, locks, OTP, honor, audit chain)
