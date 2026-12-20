@@ -745,6 +745,16 @@ assert.equal(mod.resolveGpsApiUrl("/api/gps/status", { getItem: (k) => k === "fo
 const start = mod.interpolateDemoPoint(0, 5);
 const end = mod.interpolateDemoPoint(5, 5);
 assert.ok(start.lat > end.lat);
+
+const mapSrc = readFileSync("web/map.js", "utf8");
+const mapMod = await import(`data:text/javascript;base64,${Buffer.from(mapSrc).toString("base64")}`);
+const metrics = mapMod.computeExactMapMetrics(
+  { lat: 10.9027, lng: 76.9006 },
+  { lat: 10.9041, lng: 76.9000 },
+);
+assert.ok(metrics.distance_m > 160 && metrics.distance_m < 180);
+assert.equal(typeof metrics.bearing_deg, "number");
+assert.equal(mapMod.HIGH_ACCURACY_GEO_OPTIONS.maximumAge, 0);
 """
         proc = subprocess.run([node, "--input-type=module", "-e", script], cwd=ROOT, capture_output=True, text=True, timeout=15)
         self.assertEqual(proc.returncode, 0, proc.stderr)
