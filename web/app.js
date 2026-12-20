@@ -285,28 +285,55 @@ function createMutualCancellation(containerId, getStudent, refresh) {
     if (feedback.textContent !== message) feedback.textContent = message;
   }
 
+  async function sendRevert(orderId) {
+    const order = orders.get(orderId);
+    if (!order || order.status !== "CANCEL_REQUESTED") return;
+    const actor = getStudent();
+    const attemptId = JSON.stringify([actor, orderId, "revert"]);
+    const previous = attempts.get(attemptId);
+    if (previous?.pending || previous?.sent) return;
+    const attempt = { actor, order, pending: true, draft: "" };
+    attempts.set(attemptId, attempt);
+    try {
+      const result = await phaseOneRequest("/api/orders/cancel-revert", jsonPost({
+        actor_id: actor,
+        order_id: orderId,
+        note: "",
+      }));
+      attempt.sent = result !== undefined;
+      if (attempt.sent) {
+        showToast(`Reverted cancellation on ${orderId}.`);
+      } else {
+        showToast("Revert cancellation is unavailable on this server.", true);
+      }
+    } catch (error) {
+      showToast(error.message, true);
+    } finally {
+      attempt.pending = false;
+      if (actor === getStudent()) refresh();
+    }
+  }
+
   function open(orderId, action) {
     const order = orders.get(orderId);
     if (!order || active) return;
-    const requestedMode = action === "request" ? "request"
-      : action === "revert" ? order.mode
-      : "respond";
-    if (action === "revert" && order.status !== "CANCEL_REQUESTED") return;
-    if (action !== "revert" && order?.mode !== requestedMode) return;
+    if (action === "revert") {
+      sendRevert(orderId);
+      return;
+    }
+    const requestedMode = action === "request" ? "request" : "respond";
+    if (order?.mode !== requestedMode) return;
     const actor = getStudent();
     const attemptId = JSON.stringify([actor, orderId, action]);
     active = { actor, order, action, attemptId };
     title.textContent = action === "request" ? `Request cancellation for ${orderId}`
-      : action === "revert" ? `Revert cancellation for ${orderId}`
       : action === "approve" ? `Approve cancellation for ${orderId}`
       : `Reject cancellation for ${orderId}`;
     label.textContent = action === "request" ? "Reason for cancellation (required)"
-      : action === "revert" ? "Note for reverting cancellation (optional)"
       : "Note (optional)";
     input.value = attempts.get(attemptId)?.draft || "";
     input.required = action === "request";
     confirm.textContent = action === "request" ? "Send Request"
-      : action === "revert" ? "Revert Cancellation"
       : action === "approve" ? "Confirm Approval" : "Confirm Rejection";
     syncDialog();
     dialog.showModal();
@@ -339,13 +366,9 @@ function createMutualCancellation(containerId, getStudent, refresh) {
     attempts.set(attemptId, attempt);
     syncDialog();
     const payload = { actor_id: actor, order_id: order.orderId };
-    const path = action === "request" ? "cancel-request"
-      : action === "revert" ? "cancel-revert"
-      : "cancel-respond";
+    const path = action === "request" ? "cancel-request" : "cancel-respond";
     if (action === "request") {
       payload.reason = text;
-    } else if (action === "revert") {
-      payload.note = text;
     } else {
       payload.approve = action === "approve";
       payload.note = text;

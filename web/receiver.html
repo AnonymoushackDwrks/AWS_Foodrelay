@@ -240,19 +240,12 @@
           btn.addEventListener("click", async () => {
             const orderId = btn.dataset.cancelRateOrder;
             const penaltyPoints = Number(btn.dataset.penaltyPoints);
-            const noteInput = window.prompt(
-              penaltyPoints === 0
-                ? "Optional note confirming this was a valid cancellation:"
-                : `Optional note for -${penaltyPoints} pts deduction:`,
-              ""
-            );
-            if (noteInput === null) return;
             try {
               await apiPost("/api/orders/cancel-rate", {
                 rater_id: currentStudent,
                 order_id: orderId,
                 penalty_points: penaltyPoints,
-                note: noteInput.trim(),
+                note: "",
               });
               showToast(penaltyPoints === 0
                 ? `Rated cancellation valid (0 pts deducted) on ${orderId}.`
