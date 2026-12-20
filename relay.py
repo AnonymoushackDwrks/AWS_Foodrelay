@@ -106,6 +106,14 @@ def normalize_text(text: str | None) -> str:
     return " ".join((text or "").strip().lower().split())
 
 
+def _is_any_spot(canteen: str) -> bool:
+    return normalize_text(canteen) in {"", "any", "any spot", "all", "all spots", "all campus spots"}
+
+
+def _canteens_compatible(source_canteen: str, order_canteen: str) -> bool:
+    return _is_any_spot(source_canteen) or normalize_text(source_canteen) == normalize_text(order_canteen)
+
+
 LOCATION_MATCH_THRESHOLD = 0.65
 _LOC_ABBREVS = {
     "blk": "block",
@@ -1425,7 +1433,7 @@ class RelayEngine:
                 continue
             if src.student_id == order.receiver_id:
                 continue
-            if normalize_text(src.canteen) != normalize_text(order.canteen):
+            if not _canteens_compatible(src.canteen, order.canteen):
                 continue
             if order.order_id not in src.active_order_ids:
                 if src.remaining_capacity <= 0:
@@ -1464,7 +1472,7 @@ class RelayEngine:
                 continue
             if order.receiver_id == src.student_id:
                 continue
-            if normalize_text(order.canteen) != normalize_text(src.canteen):
+            if not _canteens_compatible(src.canteen, order.canteen):
                 continue
             if src.source_id in order.excluded_source_ids:
                 continue
@@ -1904,7 +1912,7 @@ class RelayEngine:
                 order_id=order.order_id,
                 source_id=src.source_id,
             )
-        if normalize_text(src.canteen) != normalize_text(order.canteen):
+        if not _canteens_compatible(src.canteen, order.canteen):
             self._fail(
                 student.student_id,
                 "S_ACCEPT",
@@ -2760,7 +2768,7 @@ class RelayEngine:
                 continue
             has_matching_source = any(
                 src.active
-                and normalize_text(src.canteen) == canteen_key
+                and _canteens_compatible(src.canteen, entry["canteen"])
                 and locations_match(src.destination, entry["location"])
                 for src in self.sources.values()
             )
@@ -2841,6 +2849,18 @@ class RelayEngine:
             for o in reversed(list(self.orders.values()))
             if o.carrier_id == student.student_id
         ]
+        open_ids = {o.get("order_id") for o in open_orders}
+        other_open_orders = [
+            {
+                **o.to_dict(include_r_contact=False, include_s_contact=False, include_otp=False),
+                "identity_masked": True,
+                "receiver_profile": self.students[o.receiver_id].public_profile(),
+                "receiver_display_name": self.students[o.receiver_id].display_name or o.receiver_id,
+                "other_spot": True,
+            }
+            for o in self.orders.values()
+            if o.status == STATE_OPEN and o.receiver_id != student.student_id and o.order_id not in open_ids
+        ]
         return {
             "now": self.now,
             "now_hhmm": format_hhmm(self.now),
@@ -2870,6 +2890,7 @@ class RelayEngine:
                 }
                 for o in open_orders
             ],
+            "other_open_orders": other_open_orders,
             "my_carrier_orders": my_carrier_orders,
         }
 

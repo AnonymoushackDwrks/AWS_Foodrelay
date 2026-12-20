@@ -300,9 +300,9 @@
 
             <div class="field-grid">
               <div>
-                <label for="sPickup">Amrita Pickup Spot</label>
+                <label for="sPickup">Amrita Pickup Spot (default: All Spots)</label>
                 <div class="sr-spot-chips" id="santaShopChips" style="margin-bottom:6px;"></div>
-                <input id="sPickup" value="Main Canteen" placeholder="Any campus spot…" />
+                <input id="sPickup" value="All Spots" placeholder="All Spots or any campus spot…" />
               </div>
               <div>
                 <label for="sHeading">Heading To (optional)</label>
@@ -1176,16 +1176,17 @@
     /* =====================================================================
        MULTI-ITEM CHECKLIST & AMRITA SPOTS (Points 1 & 4)
        ===================================================================== */
-    function renderShopChips(containerId, inputId, onChange) {
+    function renderShopChips(containerId, inputId, onChange, includeAll = false) {
       const box = document.getElementById(containerId);
       const input = document.getElementById(inputId);
-      box.innerHTML = AMRITA_SPOTS.map((spot) =>
+      const spots = includeAll ? [{ name: "All Spots", short: "All Spots" }, ...AMRITA_SPOTS] : AMRITA_SPOTS;
+      box.innerHTML = spots.map((spot) =>
         `<button type="button" class="sr-spot-chip${input.value.trim().toLowerCase() === spot.name.toLowerCase() ? " active" : ""}" data-spot="${esc(spot.name)}">${esc(spot.short)}</button>`
       ).join("");
       box.querySelectorAll("[data-spot]").forEach((btn) => {
         btn.addEventListener("click", () => {
           input.value = btn.dataset.spot;
-          renderShopChips(containerId, inputId, onChange);
+          renderShopChips(containerId, inputId, onChange, includeAll);
           if (onChange) onChange(btn.dataset.spot);
         });
       });
@@ -1796,8 +1797,24 @@
       wireChecklistBoxes(container);
       container.querySelectorAll("[data-accept-wish]").forEach((btn) => {
         btn.addEventListener("click", async () => {
+          const oid = btn.dataset.acceptWish;
+          const switchSpot = btn.dataset.acceptSpot || "";
           try {
-            await apiPost("/api/orders/accept", { student_id: session.student_id, order_id: btn.dataset.acceptWish });
+            if (switchSpot) {
+              const me = lastSourceData?.me || lastReceiverData?.me;
+              await apiPost("/api/source/status", {
+                student_id: session.student_id,
+                active: true,
+                canteen: switchSpot,
+                destination: document.getElementById("sHeading").value.trim(),
+                approx_leave_time: document.getElementById("sLeave").value.trim(),
+                contact_number: (me?.contact_number || "").trim(),
+                capacity: 1,
+              });
+              document.getElementById("sPickup").value = switchSpot;
+              renderShopChips("santaShopChips", "sPickup", null, true);
+            }
+            await apiPost("/api/orders/accept", { student_id: session.student_id, order_id: oid });
             showBigEventPopup({
               icon: "🎒",
               title: "Wish accepted!",
@@ -2087,7 +2104,7 @@
         await apiPost("/api/source/status", {
           student_id: session.student_id,
           active,
-          canteen: document.getElementById("sPickup").value.trim() || "Main Canteen",
+          canteen: document.getElementById("sPickup").value.trim() || "All Spots",
           destination: document.getElementById("sHeading").value.trim(),
           approx_leave_time: document.getElementById("sLeave").value.trim(),
           contact_number: phone,
@@ -2123,10 +2140,10 @@
         }
         const activeSrc = lastSourceData.active_source;
         if (activeSrc) {
-          document.getElementById("sPickup").value = activeSrc.canteen || "Main Canteen";
+          document.getElementById("sPickup").value = activeSrc.canteen || "All Spots";
           document.getElementById("sHeading").value = activeSrc.destination || me.default_address || "";
           setTimeField("sLeave", activeSrc.approx_leave_time_hhmm || "");
-          renderShopChips("santaShopChips", "sPickup");
+          renderShopChips("santaShopChips", "sPickup", null, true);
         }
         defaultsSeeded = true;
       }
@@ -2301,7 +2318,9 @@
         });
       }
 
-      const openWishes = (lastSourceData.open_orders || []).filter((o) => o.status === "OPEN" && !offers.has(o.order_id));
+      const matchingWishes = (lastSourceData.open_orders || []).filter((o) => o.status === "OPEN" && !offers.has(o.order_id));
+      const otherSpotWishes = (lastSourceData.other_open_orders || []).filter((o) => o.status === "OPEN" && !offers.has(o.order_id));
+      const openWishes = [...matchingWishes, ...otherSpotWishes];
       if (prevOpenWishCount !== null && openWishes.length > prevOpenWishCount && src && src.active) {
         showBigEventPopup({
           icon: "✨",
@@ -2320,6 +2339,8 @@
         oBox.innerHTML = openWishes.map((o) => {
           const foodArt = typeof santaFoodIcon === "function" ? santaFoodIcon(o.food) : "";
           const disabledReason = !src || !src.active ? "Go Active First" : src.remaining_capacity <= 0 ? "Busy with Active Delivery" : "";
+          const isOtherSpot = Boolean(o.other_spot);
+          const acceptLabel = disabledReason || (isOtherSpot ? `Pick up from ${o.canteen}` : "Accept Wish");
           return `
             <article class="wish-card">
               <div class="wish-card-head">
@@ -2327,7 +2348,7 @@
                   ${foodArt ? `<div class="food-art-box">${foodArt}</div>` : ""}
                   <div>
                     <h3 class="wish-title">${esc(o.food)}</h3>
-                    <div class="wish-meta">From <strong>${esc(o.receiver_display_name || o.receiver_id)}</strong> · ★ ${Number(o.receiver_profile?.avg_rating ?? 5).toFixed(1)}</div>
+                    <div class="wish-meta">From <strong>${esc(o.receiver_display_name || o.receiver_id)}</strong> · ★ ${Number(o.receiver_profile?.avg_rating ?? 5).toFixed(1)}${isOtherSpot ? ` · <span style="color:var(--frost-cyan);">At ${esc(o.canteen)}</span>` : ""}</div>
                   </div>
                 </div>
                 <span class="badge badge-open">${esc(o.earliest_delivery_hhmm)}–${esc(o.latest_delivery_hhmm)}</span>
@@ -2340,8 +2361,8 @@
                 </div>
               </div>
               <div class="row" style="justify-content:flex-end;">
-                <button type="button" class="success btn-accept-hero" data-accept-wish="${esc(o.order_id)}" ${disabledReason ? "disabled" : ""}>
-                  ${disabledReason || "Accept Wish"}
+                <button type="button" class="success btn-accept-hero" data-accept-wish="${esc(o.order_id)}" ${isOtherSpot ? `data-accept-spot="${esc(o.canteen)}"` : ""} ${disabledReason ? "disabled" : ""}>
+                  ${esc(acceptLabel)}
                 </button>
               </div>
             </article>
@@ -2389,7 +2410,9 @@
 
     // Boot
     renderShopChips("wishShopChips", "wShop", () => { showAllSpots = false; renderCatalog(); });
-    renderShopChips("santaShopChips", "sPickup");
+    renderShopChips("santaShopChips", "sPickup", (spot) => {
+      if (lastSourceData?.active_source?.active) saveSantaStatus(true);
+    }, true);
     renderWishBag();
     renderCatalog();
     session = loadSession();
