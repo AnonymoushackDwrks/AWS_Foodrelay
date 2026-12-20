@@ -93,16 +93,31 @@ function setApiConfig({ mode, awsUrl } = {}) {
   return { mode: nextMode, awsUrl: nextUrl };
 }
 
+let detectedBackendMode = null;
+
 function syncApiModeBadges() {
   if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return;
   const mode = getApiMode();
   const awsUrl = getAwsApiBaseUrl();
-  const activeAws = mode === "aws" && Boolean(awsUrl);
+  const explicitAws = mode === "aws" && Boolean(awsUrl);
+  const sameOriginAws = mode === "local" && detectedBackendMode === "aws";
+  const activeAws = explicitAws || sameOriginAws;
   document.querySelectorAll("[data-api-mode-badge]").forEach((el) => {
     el.textContent = activeAws ? "LIVE AWS" : "LOCAL";
     el.className = `badge ${activeAws ? "badge-delivered" : "badge-accepted"}`;
-    el.title = activeAws ? awsUrl : "Same-origin local server";
+    el.title = explicitAws
+      ? awsUrl
+      : sameOriginAws
+        ? "Same-origin CloudFront → API Gateway → Lambda → DynamoDB"
+        : "Same-origin local server";
   });
+}
+
+function updateBackendFromResponse(res) {
+  const headerMode = res?.headers?.get?.("X-FoodRelay-Backend");
+  if (headerMode === "aws" || headerMode === "local") {
+    detectedBackendMode = headerMode;
+  }
 }
 
 function updateLatencyBadge(ms, ok = true) {
@@ -173,6 +188,7 @@ async function requestJson(url, options, { legacyEnvelope = false, optional = fa
   let ok = false;
   try {
     const res = await fetch(resolveApiUrl(url), options);
+    updateBackendFromResponse(res);
     ok = res.ok;
     // Older servers return 404. The Phase 1 route can also exist before Core is wired.
     if (optional && (res.status === 404 || res.status === 501)) return undefined;
