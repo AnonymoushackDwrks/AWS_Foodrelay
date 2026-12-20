@@ -15,6 +15,18 @@ from typing import Any
 
 from aws_store import DynamoDBStore
 from demo_scenarios import compute_demand_pulse_fallback, run_demo_scenario
+from gps_radar import (
+    DynamoDBGpsStore,
+    GpsStore,
+    InMemoryGpsStore,
+    TERMINAL_CLEAR_STATES,
+    clear_gps_for_all_orders,
+    clear_gps_for_order,
+    get_gps_status_for_student,
+    parse_env_bool,
+    stop_gps_sharing,
+    update_gps_location,
+)
 from relay import DEFAULT_CANTEEN, DEFAULT_CAPACITY, RelayEngine, RelayError
 from store import ConcurrencyConflictError, InMemoryStore, StateStore
 
@@ -110,6 +122,7 @@ CORS_HEADERS = {
 }
 
 _DEFAULT_MEM_STORE = InMemoryStore()
+_DEFAULT_MEM_GPS_STORE = InMemoryGpsStore()
 _LOCAL_IDEMPOTENCY: dict[tuple[str, str], tuple[int, dict[str, Any]]] = {}
 
 
@@ -189,6 +202,14 @@ def _resolve_store(store: StateStore | None) -> StateStore:
     return _DEFAULT_MEM_STORE
 
 
+def _resolve_gps_store(active_store: StateStore, gps_store: GpsStore | None = None) -> GpsStore:
+    if gps_store is not None:
+        return gps_store
+    if isinstance(active_store, DynamoDBStore):
+        return DynamoDBGpsStore(table_name=active_store.table_name, client=active_store._client)
+    return _DEFAULT_MEM_GPS_STORE
+
+
 def _load_engine(store: StateStore) -> tuple[int, RelayEngine]:
     version, snapshot = store.load()
     if snapshot is None:
@@ -212,10 +233,22 @@ def _put_idem(store: StateStore, route: str, key: str, status: int, payload: dic
 def handle_event(
     event: dict[str, Any],
     store: StateStore | None = None,
+    gps_store: GpsStore | None = None,
+    gps_enabled: bool | None = None,
+    real_gps_enabled: bool | None = None,
 ) -> dict[str, Any]:
     """Testable Lambda core entrypoint accepting an optional StateStore."""
     active_store = _resolve_store(store)
+    active_gps_store = _resolve_gps_store(active_store, gps_store)
     backend_mode = "aws" if isinstance(active_store, DynamoDBStore) else "local"
+    active_gps_enabled = parse_env_bool("FOODRELAY_GPS_ENABLED", True) if gps_enabled is None else bool(gps_enabled)
+    if real_gps_enabled is not None:
+        active_real_gps_enabled = bool(real_gps_enabled)
+    elif os.environ.get("FOODRELAY_ALLOW_REAL_GPS", "").strip():
+        active_real_gps_enabled = parse_env_bool("FOODRELAY_ALLOW_REAL_GPS", False)
+    else:
+        # Without signed session tokens, keep real GPS tracking disabled in AWS mode unless explicitly enabled for testing.
+        active_real_gps_enabled = backend_mode != "aws"
     method, path = _extract_method_and_path(event)
 
     if method == "OPTIONS":
@@ -265,6 +298,18 @@ def handle_event(
                 ok, result = _call_phase1(engine, "get_demand_pulse", "#2 (P1-CORE-2)")
                 pulse = result if ok else _compute_demand_pulse_fallback(engine)
                 return _json_response(200, {"ok": True, "data": pulse})
+            if path == "/api/gps/status":
+                if not active_gps_enabled:
+                    return _json_response(403, {"ok": False, "error": "GPS tracking is disabled.", "gps_enabled": False}, backend_mode=backend_mode)
+                data = get_gps_status_for_student(
+                    engine,
+                    active_gps_store,
+                    student_id=qs.get("student_id", ""),
+                    role=qs.get("role", "receiver"),
+                    order_id=qs.get("order_id"),
+                    real_gps_enabled=active_real_gps_enabled,
+                )
+                return _json_response(200, {"ok": True, "data": data}, backend_mode=backend_mode)
         except RelayError as exc:
             return _json_response(400, {"ok": False, "error": str(exc)})
         return _json_response(404, {"ok": False, "error": f"Unknown route: {path}"})
@@ -289,6 +334,35 @@ def handle_event(
         status_code = 200
         payload: dict[str, Any]
 
+        if path == "/api/gps/update":
+            if not active_gps_enabled:
+                return _json_response(403, {"ok": False, "error": "GPS tracking is disabled.", "gps_enabled": False}, backend_mode=backend_mode)
+            radar = update_gps_location(
+                engine,
+                active_gps_store,
+                student_id=body.get("student_id", ""),
+                order_id=body.get("order_id", ""),
+                role=body.get("role", ""),
+                lat=body.get("lat"),
+                lng=body.get("lng"),
+                accuracy_m=body.get("accuracy_m"),
+                simulated=bool(body.get("simulated", False)),
+                real_gps_enabled=active_real_gps_enabled,
+            )
+            return _json_response(200, {"ok": True, "data": radar}, backend_mode=backend_mode)
+        if path == "/api/gps/stop":
+            if not active_gps_enabled:
+                return _json_response(403, {"ok": False, "error": "GPS tracking is disabled.", "gps_enabled": False}, backend_mode=backend_mode)
+            radar = stop_gps_sharing(
+                engine,
+                active_gps_store,
+                student_id=body.get("student_id", ""),
+                order_id=body.get("order_id", ""),
+                role=body.get("role", ""),
+                real_gps_enabled=active_real_gps_enabled,
+            )
+            return _json_response(200, {"ok": True, "data": radar}, backend_mode=backend_mode)
+
         if path == "/api/demo/scenario":
             result = run_demo_scenario(engine, str(body.get("scenario", "")))
             payload = {"ok": True, "data": result}
@@ -312,6 +386,7 @@ def handle_event(
                 order_id=body.get("order_id", ""),
                 reason=body.get("reason", ""),
             )
+            clear_gps_for_order(active_gps_store, order.order_id)
             payload = {"ok": True, "order_id": order.order_id, "status": order.status}
         elif path == "/api/source/status":
             src = engine.set_source_status(
@@ -352,6 +427,7 @@ def handle_event(
                 order_id=body.get("order_id", ""),
                 reason=body.get("reason", ""),
             )
+            clear_gps_for_order(active_gps_store, order.order_id)
             payload = {"ok": True, "order_id": order.order_id, "status": order.status}
         elif path == "/api/orders/delivering":
             order = engine.mark_delivering(
@@ -365,6 +441,7 @@ def handle_event(
                 order_id=body.get("order_id", ""),
                 otp=body.get("otp", ""),
             )
+            clear_gps_for_order(active_gps_store, order.order_id)
             payload = {"ok": True, "order_id": order.order_id, "status": order.status}
         elif path == "/api/orders/kitchen-delay":
             order = engine.flag_kitchen_delay(
@@ -380,6 +457,7 @@ def handle_event(
                 order_id=body.get("order_id", ""),
                 reason=body.get("reason", ""),
             )
+            clear_gps_for_order(active_gps_store, order.order_id)
             payload = {"ok": True, "order_id": order.order_id, "status": order.status}
         elif path == "/api/orders/resolve-review":
             order = engine.resolve_manual_review(
@@ -387,6 +465,8 @@ def handle_event(
                 outcome=body.get("outcome", ""),
                 resolution_note=body.get("resolution_note", ""),
             )
+            if order.status in TERMINAL_CLEAR_STATES:
+                clear_gps_for_order(active_gps_store, order.order_id)
             payload = {"ok": True, "order_id": order.order_id, "status": order.status}
         elif path == "/api/orders/rate":
             stars = body.get("stars")
@@ -450,6 +530,8 @@ def handle_event(
             if not ok:
                 return _json_response(501, result)
             payload = {"ok": True, **(result if isinstance(result, dict) else {"order_id": result.order_id, "status": result.status})}
+            if payload.get("status") in TERMINAL_CLEAR_STATES:
+                clear_gps_for_order(active_gps_store, payload.get("order_id"))
         elif path == "/api/orders/cancel-revert":
             order = engine.revert_cancel_request(
                 actor_id=body.get("actor_id", ""),
@@ -506,6 +588,7 @@ def handle_event(
             )
             payload = {"ok": True, "account": account}
         elif path == "/api/reset":
+            clear_gps_for_all_orders(engine, active_gps_store)
             engine.reset()
             version = active_store.clear()
             _LOCAL_IDEMPOTENCY.clear()
