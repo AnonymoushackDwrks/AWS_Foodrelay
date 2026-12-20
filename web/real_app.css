@@ -1176,3 +1176,16 @@
   border-color: rgba(245, 196, 81, 0.68);
   background: rgba(245, 196, 81, 0.18);
 }
+
+.sr-updated-pill {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--muted);
+  background: rgba(11, 21, 38, 0.72);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  padding: 3px 8px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
