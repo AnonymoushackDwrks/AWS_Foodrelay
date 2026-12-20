@@ -20,8 +20,8 @@ OFFER_TIMEOUT_MINUTES = 2  # Rapido-style auto-dispatch response deadline before
 WARMTH_BUDGET_MINUTES = 20  # Hot-food freshness window between billing and delivery ETA
 MAX_CHAT_LENGTH = 500
 DEFAULT_WALK_MINUTES = 10
-DEFAULT_CAPACITY = 1  # Backward-compatible default for M1 callers; UI defaults to 3 for batching
-MAX_CAPACITY = 3
+DEFAULT_CAPACITY = 1  # Strict 1S-1R peer-to-peer on main (3R-1S batching lives on feat/batching-3r-1s)
+MAX_CAPACITY = 1
 DEFAULT_STUDENT_IDS = [f"ST0{i}" for i in range(1, 7)]  # ST01..ST06
 HONOR_PRIOR = 3  # Smoothed baseline: 0 events = 100%, 1 fault = 75%, 2 faults = 60%
 GENESIS_HASH = "0" * 64
@@ -173,9 +173,9 @@ class Student:
         """Honor-gated privileges (no raw order counts exposed)."""
         tier = self.honor_tier()
         if tier == HONOR_TIER_TRUSTED:
-            return {"tier": tier, "max_capacity": 3, "buffer_minutes": 5}
+            return {"tier": tier, "max_capacity": 1, "buffer_minutes": 5}
         if tier == HONOR_TIER_CAUTION:
-            return {"tier": tier, "max_capacity": 2, "buffer_minutes": 3}
+            return {"tier": tier, "max_capacity": 1, "buffer_minutes": 3}
         return {"tier": tier, "max_capacity": 1, "buffer_minutes": 2}
 
     def public_profile(self) -> dict[str, Any]:
