@@ -10,6 +10,8 @@ import hashlib
 import json
 import random
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
+import re
 from typing import Any
 
 # Constants
@@ -97,6 +99,104 @@ def format_hhmm(minutes: int | None) -> str | None:
 
 def normalize_text(text: str | None) -> str:
     return " ".join((text or "").strip().lower().split())
+
+
+LOCATION_MATCH_THRESHOLD = 0.65
+_LOC_ABBREVS = {
+    "blk": "block",
+    "bldg": "building",
+    "hstl": "hostel",
+    "hst": "hostel",
+    "dept": "department",
+    "lib": "library",
+    "acad": "academic",
+    "audi": "auditorium",
+    "gt": "gate",
+    "flr": "floor",
+    "rm": "room",
+    "nr": "near",
+    "opp": "opposite",
+}
+_LOC_UNIT_TOKENS = {"hostel", "block", "wing", "floor", "gate", "tower", "phase", "sector", "room", "building"}
+
+
+def _clean_location_tokens(text: str | None) -> tuple[str, list[str]]:
+    raw = re.sub(r"[^a-z0-9]+", " ", (text or "").strip().lower())
+    tokens = [_LOC_ABBREVS.get(tok, tok) for tok in raw.split() if tok]
+    return " ".join(tokens), tokens
+
+
+def _extract_location_identifiers(tokens: list[str]) -> dict[str, str]:
+    """Extract explicit short unit identifiers like ('hostel' -> 'a', 'block' -> '2')."""
+    ids: dict[str, str] = {}
+    for idx, tok in enumerate(tokens[:-1]):
+        if tok in _LOC_UNIT_TOKENS:
+            nxt = tokens[idx + 1]
+            if len(nxt) <= 2 and (nxt.isdigit() or nxt.isalpha()):
+                ids[tok] = nxt
+    return ids
+
+
+def compute_location_similarity(
+    loc_a: str | None,
+    loc_b: str | None,
+    threshold: float = LOCATION_MATCH_THRESHOLD,
+) -> dict[str, Any]:
+    """Compute approximate location match score (0.0..1.0) without relying solely on string equality."""
+    norm_a, tokens_a = _clean_location_tokens(loc_a)
+    norm_b, tokens_b = _clean_location_tokens(loc_b)
+
+    if not norm_a:
+        return {"score": 0.5, "percent": 50, "match_type": "any", "matched": True}
+    if not norm_b:
+        return {"score": 0.0, "percent": 0, "match_type": "different", "matched": False}
+    if norm_a == norm_b:
+        return {"score": 1.0, "percent": 100, "match_type": "exact", "matched": True}
+
+    # Guard against confusing distinct buildings/blocks like "Hostel A" vs "Hostel B"
+    ids_a = _extract_location_identifiers(tokens_a)
+    ids_b = _extract_location_identifiers(tokens_b)
+    for unit_key in set(ids_a) & set(ids_b):
+        if ids_a[unit_key] != ids_b[unit_key]:
+            return {"score": 0.2, "percent": 20, "match_type": "different", "matched": False}
+
+    # Sequence ratio handles typos (e.g. "Hostle" vs "Hostel")
+    seq_ratio = SequenceMatcher(None, norm_a, norm_b).ratio()
+
+    # Token Jaccard & overlap ratios handle word reordering (e.g. "B Block Hostel" vs "Hostel B Block")
+    set_a, set_b = set(tokens_a), set(tokens_b)
+    union = set_a | set_b
+    inter = set_a & set_b
+    jaccard = len(inter) / len(union) if union else 0.0
+    overlap = len(inter) / min(len(set_a), len(set_b)) if (set_a and set_b) else 0.0
+
+    # Also check sorted token sequence ratio
+    sorted_ratio = SequenceMatcher(None, " ".join(sorted(tokens_a)), " ".join(sorted(tokens_b))).ratio()
+
+    score = max(seq_ratio, sorted_ratio, 0.55 * seq_ratio + 0.45 * jaccard)
+    if (norm_a in norm_b or norm_b in norm_a) and overlap >= 1.0:
+        score = max(score, 0.85)
+        match_type = "partial"
+    elif score >= threshold:
+        match_type = "fuzzy"
+    else:
+        match_type = "different"
+
+    score = max(0.0, min(1.0, score))
+    return {
+        "score": round(score, 4),
+        "percent": int(round(score * 100)),
+        "match_type": match_type,
+        "matched": score >= threshold,
+    }
+
+
+def locations_match(
+    loc_a: str | None,
+    loc_b: str | None,
+    threshold: float = LOCATION_MATCH_THRESHOLD,
+) -> bool:
+    return bool(compute_location_similarity(loc_a, loc_b, threshold=threshold)["matched"])
 
 
 def compute_event_hash(entry: dict[str, Any]) -> str:
@@ -398,6 +498,11 @@ class Order:
     cancel_pre_state: str | None = None
     cancel_responded_by: str | None = None
     cancel_response_note: str = ""
+    # Post-cancellation opposite-party penalty rating (0..10 pts deducted from ledger)
+    r_cancel_penalty_on_s: int | None = None
+    s_cancel_penalty_on_r: int | None = None
+    r_cancel_penalty_note: str = ""
+    s_cancel_penalty_note: str = ""
     otp: str | None = None
     excluded_source_ids: set[str] = field(default_factory=set)
     r_rated_s: int | None = None
@@ -467,6 +572,10 @@ class Order:
             "cancel_pre_state": self.cancel_pre_state,
             "cancel_responded_by": self.cancel_responded_by,
             "cancel_response_note": self.cancel_response_note,
+            "r_cancel_penalty_on_s": self.r_cancel_penalty_on_s,
+            "s_cancel_penalty_on_r": self.s_cancel_penalty_on_r,
+            "r_cancel_penalty_note": self.r_cancel_penalty_note,
+            "s_cancel_penalty_note": self.s_cancel_penalty_note,
             "otp": self.otp if include_otp else None,
             "excluded_source_ids": sorted(self.excluded_source_ids),
             "r_rated_s": self.r_rated_s,
@@ -524,6 +633,10 @@ class Order:
             "cancel_pre_state": self.cancel_pre_state,
             "cancel_responded_by": self.cancel_responded_by,
             "cancel_response_note": self.cancel_response_note,
+            "r_cancel_penalty_on_s": self.r_cancel_penalty_on_s,
+            "s_cancel_penalty_on_r": self.s_cancel_penalty_on_r,
+            "r_cancel_penalty_note": self.r_cancel_penalty_note,
+            "s_cancel_penalty_note": self.s_cancel_penalty_note,
             "otp": self.otp,
             "excluded_source_ids": sorted(self.excluded_source_ids),
             "r_rated_s": self.r_rated_s,
@@ -571,6 +684,10 @@ class Order:
             cancel_pre_state=data.get("cancel_pre_state"),
             cancel_responded_by=data.get("cancel_responded_by"),
             cancel_response_note=data.get("cancel_response_note", ""),
+            r_cancel_penalty_on_s=data.get("r_cancel_penalty_on_s"),
+            s_cancel_penalty_on_r=data.get("s_cancel_penalty_on_r"),
+            r_cancel_penalty_note=data.get("r_cancel_penalty_note", ""),
+            s_cancel_penalty_note=data.get("s_cancel_penalty_note", ""),
             otp=data.get("otp"),
             excluded_source_ids=set(data.get("excluded_source_ids", [])),
             r_rated_s=data.get("r_rated_s"),
@@ -834,7 +951,7 @@ class RelayEngine:
         if not src.batch_id or src.batch_id not in self.batches or not src.active_order_ids:
             return True
         batch = self.batches[src.batch_id]
-        return normalize_text(batch.shared_location) == normalize_text(order.location)
+        return locations_match(batch.shared_location, order.location)
 
     def _clear_offer(self, order: Order) -> tuple[str | None, str | None]:
         """Clear pending auto-dispatch offer metadata and return (source_id, carrier_id)."""
@@ -1056,26 +1173,28 @@ class RelayEngine:
         )
         batch_tier = 0 if can_batch_combine else 1
 
-        # Layer 2: Location compatibility
-        s_dest = normalize_text(source.destination)
-        r_loc = normalize_text(order.location)
-        if not s_dest:
+        # Layer 2: Approximate location compatibility (fuzzy + token + identifier guard)
+        loc_sim = compute_location_similarity(source.destination, order.location)
+        loc_score = loc_sim["percent"]
+        loc_match_type = loc_sim["match_type"]
+        if loc_match_type == "any":
             loc_tier = 2
             loc_label = "Any destination"
-        elif s_dest == r_loc:
+        elif loc_match_type == "exact":
             loc_tier = 0
-            loc_label = "Exact location match"
-        elif s_dest in r_loc or r_loc in s_dest:
+            loc_label = f"Exact location match ({loc_score}%)"
+        elif loc_sim["matched"]:
             loc_tier = 1
-            loc_label = "Nearby/partial match"
+            loc_label = f"Approx match ({loc_score}% · {source.destination})"
         else:
             loc_tier = 3
-            loc_label = f"Different destination ({source.destination})"
+            loc_label = f"Different destination ({loc_score}% · {source.destination})"
 
         s_honor = self.students[source.student_id].honor_score()
         sort_key = (
             time_tier,
             loc_tier,
+            -loc_score,
             batch_tier,
             eta if eta is not None else 99999,
             -s_honor,
@@ -1089,6 +1208,8 @@ class RelayEngine:
             "can_batch_combine": can_batch_combine,
             "loc_tier": loc_tier,
             "loc_label": loc_label,
+            "loc_score": loc_score,
+            "loc_match_type": loc_match_type,
             "eta_hhmm": format_hhmm(eta),
             "sort_key": sort_key,
         }
@@ -1122,6 +1243,8 @@ class RelayEngine:
                 "time_label": info["time_label"],
                 "loc_tier": info["loc_tier"],
                 "loc_label": info["loc_label"],
+                "loc_score": info["loc_score"],
+                "loc_match_type": info["loc_match_type"],
                 "can_batch_combine": info["can_batch_combine"],
             }
             ranked.append((info["sort_key"], item))
@@ -1152,6 +1275,8 @@ class RelayEngine:
                 "time_label": info["time_label"],
                 "loc_tier": info["loc_tier"],
                 "loc_label": info["loc_label"],
+                "loc_score": info["loc_score"],
+                "loc_match_type": info["loc_match_type"],
                 "can_batch_combine": info["can_batch_combine"],
                 "batch_compatible": batch_compatible,
             }
@@ -2052,6 +2177,151 @@ class RelayEngine:
             )
         return order
 
+    def revert_cancel_request(self, actor_id: str, order_id: str, note: str = "") -> Order:
+        """Revert a pending post-billing CANCEL_REQUESTED back to its prior active state."""
+        self._process_expiries_up_to(self.now)
+        student = self._require_student(actor_id)
+        order = self._require_order(order_id)
+
+        if order.status != STATE_CANCEL_REQUESTED:
+            self._fail(
+                student.student_id,
+                "CANCEL_REVERT",
+                f"{order.order_id} has no pending cancellation request to revert (status is {order.status}).",
+                order_id=order.order_id,
+            )
+        if student.student_id not in {order.receiver_id, order.carrier_id}:
+            self._fail(
+                student.student_id,
+                "CANCEL_REVERT",
+                f"Only receiver {order.receiver_id} or carrier {order.carrier_id} can revert cancellation on {order.order_id}.",
+                order_id=order.order_id,
+            )
+
+        restored_state = (
+            order.cancel_pre_state
+            if order.cancel_pre_state in {STATE_BILLED, STATE_DELIVERING}
+            else STATE_BILLED
+        )
+        clean_note = (note or "").strip()
+        order.status = restored_state
+        order.cancel_requested_by = None
+        order.cancel_requested_at = None
+        order.cancel_pre_state = None
+        order.cancel_reason = ""
+        order.cancel_responded_by = None
+        order.cancel_response_note = ""
+
+        self._log_event(
+            actor=student.student_id,
+            action="CANCEL_REVERTED",
+            ok=True,
+            order_id=order.order_id,
+            source_id=order.source_id,
+            batch_id=order.batch_id,
+            from_state=STATE_CANCEL_REQUESTED,
+            to_state=restored_state,
+            message=(
+                f"{student.student_id} reverted the cancellation request on {order.order_id}"
+                + (f" ({clean_note})" if clean_note else "")
+                + f". Order restored to {restored_state}; OTP & handoff remain active."
+            ),
+        )
+        return order
+
+    def submit_cancel_penalty_rating(
+        self,
+        rater_id: str,
+        order_id: str,
+        penalty_points: int,
+        note: str = "",
+    ) -> Order:
+        """After cancellation, opposite party chooses 0..10 point deduction based on reason validity."""
+        self._process_expiries_up_to(self.now)
+        rater = self._require_student(rater_id)
+        order = self._require_order(order_id)
+
+        if order.status not in {STATE_CANCELLED, STATE_CANCELLED_MUTUAL}:
+            self._fail(
+                rater.student_id,
+                "CANCEL_PENALTY_RATE",
+                f"Cancellation penalty rating is only for cancelled orders (currently {order.status}).",
+                order_id=order.order_id,
+            )
+        if not order.carrier_id:
+            self._fail(
+                rater.student_id,
+                "CANCEL_PENALTY_RATE",
+                f"No opposite party to rate on {order.order_id} (no carrier was assigned).",
+                order_id=order.order_id,
+            )
+        if isinstance(penalty_points, bool) or not isinstance(penalty_points, int) or not (0 <= penalty_points <= 10):
+            self._fail(
+                rater.student_id,
+                "CANCEL_PENALTY_RATE",
+                "Penalty points must be an integer between 0 and 10.",
+                order_id=order.order_id,
+            )
+
+        clean_note = (note or "").strip()
+        if rater.student_id == order.receiver_id:
+            if order.r_cancel_penalty_on_s is not None:
+                self._fail(
+                    rater.student_id,
+                    "CANCEL_PENALTY_RATE",
+                    "You already submitted a cancellation rating for this order.",
+                    order_id=order.order_id,
+                )
+            order.r_cancel_penalty_on_s = penalty_points
+            order.r_cancel_penalty_note = clean_note
+            target_id = order.carrier_id
+        elif rater.student_id == order.carrier_id:
+            if order.s_cancel_penalty_on_r is not None:
+                self._fail(
+                    rater.student_id,
+                    "CANCEL_PENALTY_RATE",
+                    "You already submitted a cancellation rating for this order.",
+                    order_id=order.order_id,
+                )
+            order.s_cancel_penalty_on_r = penalty_points
+            order.s_cancel_penalty_note = clean_note
+            target_id = order.receiver_id
+        else:
+            self._fail(
+                rater.student_id,
+                "CANCEL_PENALTY_RATE",
+                "Only the order's receiver or carrier can rate this cancellation.",
+                order_id=order.order_id,
+            )
+
+        if penalty_points > 0:
+            self.credit_reward_idempotent(
+                event_id=f"PENALTY:{order.order_id}:CANCEL:{rater.student_id}",
+                student_id=target_id,
+                points=-penalty_points,
+                reason=(
+                    f"Cancellation penalty rated by {rater.student_id} on {order.order_id}"
+                    + (f": {clean_note}" if clean_note else "")
+                ),
+                order_id=order.order_id,
+                batch_id=order.batch_id,
+            )
+
+        self._log_event(
+            actor=rater.student_id,
+            action="CANCEL_PENALTY_RATE",
+            ok=True,
+            order_id=order.order_id,
+            source_id=order.source_id,
+            batch_id=order.batch_id,
+            message=(
+                f"{rater.student_id} rated {target_id} -{penalty_points} pts for cancellation on {order.order_id}"
+                + (f" ({clean_note})" if clean_note else "")
+                + "."
+            ),
+        )
+        return order
+
     # ------------------------------------------------------------------
     # M2 Canteen Delay Flag & Coordinator Manual Review
     # ------------------------------------------------------------------
@@ -2272,7 +2542,7 @@ class RelayEngine:
             has_matching_source = any(
                 src.active
                 and normalize_text(src.canteen) == canteen_key
-                and (not normalize_text(src.destination) or normalize_text(src.destination) == loc_key)
+                and locations_match(src.destination, entry["location"])
                 for src in self.sources.values()
             )
             if has_matching_source:

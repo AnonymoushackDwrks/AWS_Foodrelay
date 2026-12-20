@@ -9,6 +9,19 @@ function esc(value) {
     .replaceAll("'", "&#39;");
 }
 
+const STUDENT_ROLE_LABELS = {
+  ST01: "R01",
+  ST02: "R02",
+  ST03: "R03",
+  ST04: "S01",
+  ST05: "S02",
+  ST06: "S03",
+};
+
+function studentDisplayLabel(id) {
+  return STUDENT_ROLE_LABELS[id] || id;
+}
+
 function showToast(message, isError = false) {
   const el = document.getElementById("toast");
   if (!el) return;
@@ -274,17 +287,26 @@ function createMutualCancellation(containerId, getStudent, refresh) {
 
   function open(orderId, action) {
     const order = orders.get(orderId);
-    const requestedMode = action === "request" ? "request" : "respond";
-    if (order?.mode !== requestedMode || active) return;
+    if (!order || active) return;
+    const requestedMode = action === "request" ? "request"
+      : action === "revert" ? order.mode
+      : "respond";
+    if (action === "revert" && order.status !== "CANCEL_REQUESTED") return;
+    if (action !== "revert" && order?.mode !== requestedMode) return;
     const actor = getStudent();
-    const attemptId = JSON.stringify([actor, orderId]);
+    const attemptId = JSON.stringify([actor, orderId, action]);
     active = { actor, order, action, attemptId };
-    title.textContent = `${action === "request" ? "Request cancellation"
-      : action === "approve" ? "Approve cancellation" : "Reject cancellation"} for ${orderId}`;
-    label.textContent = action === "request" ? "Reason for cancellation (required)" : "Note (optional)";
+    title.textContent = action === "request" ? `Request cancellation for ${orderId}`
+      : action === "revert" ? `Revert cancellation for ${orderId}`
+      : action === "approve" ? `Approve cancellation for ${orderId}`
+      : `Reject cancellation for ${orderId}`;
+    label.textContent = action === "request" ? "Reason for cancellation (required)"
+      : action === "revert" ? "Note for reverting cancellation (optional)"
+      : "Note (optional)";
     input.value = attempts.get(attemptId)?.draft || "";
     input.required = action === "request";
     confirm.textContent = action === "request" ? "Send Request"
+      : action === "revert" ? "Revert Cancellation"
       : action === "approve" ? "Confirm Approval" : "Confirm Rejection";
     syncDialog();
     dialog.showModal();
@@ -317,9 +339,13 @@ function createMutualCancellation(containerId, getStudent, refresh) {
     attempts.set(attemptId, attempt);
     syncDialog();
     const payload = { actor_id: actor, order_id: order.orderId };
-    const path = action === "request" ? "cancel-request" : "cancel-respond";
+    const path = action === "request" ? "cancel-request"
+      : action === "revert" ? "cancel-revert"
+      : "cancel-respond";
     if (action === "request") {
       payload.reason = text;
+    } else if (action === "revert") {
+      payload.note = text;
     } else {
       payload.approve = action === "approve";
       payload.note = text;
@@ -361,9 +387,12 @@ function createMutualCancellation(containerId, getStudent, refresh) {
     if (order.mode === "request") return button("request", "Request Cancellation");
     if (order.status === "CANCEL_REQUESTED") {
       const message = order.mode === "pending" ? "Your request is pending. Waiting for the other participant."
-        : "A cancellation request is pending.";
-      const actions = order.mode === "respond" ? `<div class="row">${button("approve", "Approve")}
-        ${button("reject", "Reject")}</div>` : "";
+        : "A cancellation request is pending. OTP and handoff details stay visible until resolved.";
+      const actions = order.mode === "respond"
+        ? `<div class="row">${button("approve", "Approve")}
+        ${button("reject", "Reject")}
+        ${button("revert", "Revert Cancellation")}</div>`
+        : `<div class="row">${button("revert", "Revert Cancellation")}</div>`;
       const time = order.requestedAt ? `<p class="muted">Requested at ${esc(order.requestedAt)}</p>` : "";
       return `<div class="lock-note cancellation-state">${message}${time}${reason}${actions}</div>`;
     }
@@ -410,8 +439,34 @@ function createOrderChat(containerId, getStudent, refresh) {
   const feedback = document.getElementById("chatFeedback");
   const form = document.getElementById("chatForm");
   const chats = new Map();
+  const seenPeerCounts = new Map();
   let activeOrderId = null;
   let displayedHistory = null;
+
+  function countPeerMessages(chat, student) {
+    return chat.messages.filter((m) => m.sender !== student).length;
+  }
+
+  function getUnreadCount(orderId) {
+    const chat = chats.get(orderId);
+    if (!chat) return 0;
+    const totalPeer = countPeerMessages(chat, getStudent());
+    const seen = seenPeerCounts.get(orderId) || 0;
+    return Math.max(0, totalPeer - seen);
+  }
+
+  function markChatRead(orderId) {
+    const chat = chats.get(orderId);
+    if (!chat) return;
+    seenPeerCounts.set(orderId, countPeerMessages(chat, getStudent()));
+    const btn = Array.from(container.querySelectorAll("[data-open-chat]"))
+      .find((el) => el.dataset.openChat === orderId);
+    if (btn) {
+      btn.classList.remove("chat-has-unread");
+      btn.innerHTML = "Open Chat";
+      btn.setAttribute("aria-label", `Open chat for order ${orderId}`);
+    }
+  }
 
   function close(restoreFocus = false) {
     const orderId = activeOrderId;
@@ -476,6 +531,7 @@ function createOrderChat(containerId, getStudent, refresh) {
       title.textContent = `Order ${orderId} chat`;
       input.value = chat.draft;
       drawer.hidden = false;
+      markChatRead(orderId);
       renderHistory(chat);
       renderComposer(chat);
     }
@@ -546,16 +602,30 @@ function createOrderChat(containerId, getStudent, refresh) {
     for (const [id, chat] of chats) {
       if (eligible.get(id)?.peer !== chat.peer) {
         chats.delete(id);
+        seenPeerCounts.delete(id);
         if (id === activeOrderId) close();
         accessChanged = true;
       }
     }
     for (const [id, view] of eligible) {
       const chat = chats.get(id);
+      const prevPeerCount = chat ? countPeerMessages(chat, student) : 0;
+      const nextPeerCount = countPeerMessages(view, student);
       if (chat) {
+        const prevUnread = getUnreadCount(id);
         chat.messages = view.messages;
+        if (id === activeOrderId && !drawer.hidden) {
+          seenPeerCounts.set(id, nextPeerCount);
+        } else if (nextPeerCount > prevPeerCount) {
+          const latestPeerMsg = [...view.messages].reverse().find((m) => m.sender !== student);
+          const preview = latestPeerMsg ? latestPeerMsg.text.slice(0, 60) : "";
+          showToast(`New message from ${view.peer} on ${id}: "${preview}"`);
+        }
+        const nextUnread = getUnreadCount(id);
+        if (nextUnread !== prevUnread) accessChanged = true;
       } else {
         chats.set(id, { ...view, draft: "", feedback: "", sending: false });
+        if (!seenPeerCounts.has(id)) seenPeerCounts.set(id, 0);
         accessChanged = true;
       }
     }
@@ -565,12 +635,19 @@ function createOrderChat(containerId, getStudent, refresh) {
   }
 
   function renderButton(orderId) {
-    return chats.has(orderId)
-      ? `<div class="row chat-order-action"><button type="button" class="sm" aria-controls="orderChat" data-open-chat="${esc(orderId)}">Open Chat</button></div>`
-      : "";
+    if (!chats.has(orderId)) return "";
+    const unread = getUnreadCount(orderId);
+    const label = unread > 0
+      ? `Open Chat (${unread})`
+      : "Open Chat";
+    const cls = unread > 0 ? "sm chat-has-unread" : "sm";
+    const aria = unread > 0
+      ? `Open chat for order ${esc(orderId)} (${unread} unread)`
+      : `Open chat for order ${esc(orderId)}`;
+    return `<div class="row chat-order-action"><button type="button" class="${cls}" aria-controls="orderChat" aria-label="${aria}" data-open-chat="${esc(orderId)}">${label}</button></div>`;
   }
 
-  return { update, renderButton, reset() { chats.clear(); close(); } };
+  return { update, renderButton, reset() { chats.clear(); seenPeerCounts.clear(); close(); } };
 }
 
 function statusBadge(status) {
@@ -618,4 +695,40 @@ function ratingButtons(orderId, currentStars) {
   return [1, 2, 3, 4, 5]
     .map((n) => `<button class="sm" data-rate-order="${esc(orderId)}" data-stars="${n}">${n}★</button>`)
     .join(" ");
+}
+
+function cancelPenaltyControls(order, viewerId) {
+  if (!["CANCELLED", "CANCELLED_MUTUAL"].includes(order.status)) return "";
+  if (!order.carrier_id || !order.receiver_id) return "";
+  const isR = viewerId === order.receiver_id;
+  const isS = viewerId === order.carrier_id;
+  if (!isR && !isS) return "";
+  const peerId = isR ? order.carrier_id : order.receiver_id;
+  const submitted = isR ? order.r_cancel_penalty_on_s : order.s_cancel_penalty_on_r;
+  const submittedNote = isR ? order.r_cancel_penalty_note : order.s_cancel_penalty_note;
+  if (submitted !== null && submitted !== undefined) {
+    const label = submitted === 0 ? "0 pts (Valid reason)" : `-${submitted} pts`;
+    return `<div class="lock-note" style="margin-top:8px;">
+      You rated <strong>${esc(peerId)}</strong>'s cancellation: <span class="badge ${submitted === 0 ? "tier-good" : "tier-low"}">${esc(label)}</span>${submittedNote ? ` — ${esc(submittedNote)}` : ""}
+    </div>`;
+  }
+  const choices = [
+    { pts: 0, label: "0 pts (Valid)" },
+    { pts: 2, label: "-2 pts" },
+    { pts: 5, label: "-5 pts" },
+    { pts: 8, label: "-8 pts" },
+    { pts: 10, label: "-10 pts (Prank)" },
+  ];
+  return `
+    <div class="lock-note" style="margin-top:8px;">
+      <div class="muted" style="margin-bottom:6px;">
+        Rate <strong>${esc(peerId)}</strong>'s cancellation reason (deduct points if invalid/prank):
+      </div>
+      <div class="row">
+        ${choices.map((c) =>
+          `<button type="button" class="sm ${c.pts >= 5 ? "danger" : c.pts === 0 ? "success" : "warn"}" data-cancel-rate-order="${esc(order.order_id)}" data-penalty-points="${c.pts}">${esc(c.label)}</button>`
+        ).join("")}
+      </div>
+    </div>
+  `;
 }

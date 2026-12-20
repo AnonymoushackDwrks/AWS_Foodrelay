@@ -507,6 +507,38 @@ def make_handler(engine: RelayEngine, lock: threading.Lock, store: StateStore):
                         self._send_cached_or_json(HTTPStatus.OK, {"ok": True, **payload}, cache_key)
                         return
 
+                    if path == "/api/orders/cancel-revert":
+                        order = engine.revert_cancel_request(
+                            actor_id=body.get("actor_id", ""),
+                            order_id=body.get("order_id", ""),
+                            note=body.get("note", ""),
+                        )
+                        persist_locked()
+                        self._send_cached_or_json(
+                            HTTPStatus.OK,
+                            {"ok": True, "order_id": order.order_id, "status": order.status},
+                            cache_key,
+                        )
+                        return
+
+                    if path == "/api/orders/cancel-rate":
+                        penalty_points = body.get("penalty_points")
+                        if isinstance(penalty_points, str) and penalty_points.isdigit():
+                            penalty_points = int(penalty_points)
+                        order = engine.submit_cancel_penalty_rating(
+                            rater_id=body.get("rater_id", ""),
+                            order_id=body.get("order_id", ""),
+                            penalty_points=penalty_points,
+                            note=body.get("note", ""),
+                        )
+                        persist_locked()
+                        self._send_cached_or_json(
+                            HTTPStatus.OK,
+                            {"ok": True, "order_id": order.order_id, "status": order.status},
+                            cache_key,
+                        )
+                        return
+
                     if path == "/api/orders/chat":
                         ok, result = _call_engine_method(
                             "send_chat_message",

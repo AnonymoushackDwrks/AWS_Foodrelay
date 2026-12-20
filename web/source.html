@@ -249,7 +249,7 @@
 
       const chipsEl = document.getElementById("studentChips");
       chipsEl.innerHTML = data.students.map((s) =>
-        `<button type="button" class="student-chip ${s.student_id === currentStudent ? "active" : ""}" onclick="selectStudent('${esc(s.student_id)}')">${esc(s.student_id)} · ${esc(s.honor_score)}%</button>`
+        `<button type="button" class="student-chip ${s.student_id === currentStudent ? "active" : ""}" onclick="selectStudent('${esc(s.student_id)}')" title="${esc(s.student_id)}">${esc(studentDisplayLabel(s.student_id))} · ${esc(s.honor_score)}%</button>`
       ).join("");
 
       document.getElementById("myProfile").innerHTML =
@@ -381,19 +381,27 @@
             <button class="danger sm" data-withdraw="${esc(o.order_id)}">Withdraw (Before Billing)</button>
           </div>
         `;
-      } else if (o.status === "BILLED" || o.status === "DELIVERING") {
+      } else if (o.status === "BILLED" || o.status === "DELIVERING" || o.status === "CANCEL_REQUESTED") {
+        const showDeliveringBtn = o.status === "BILLED" || (o.status === "CANCEL_REQUESTED" && o.cancel_pre_state === "BILLED");
         controls = `
           <div class="divider"></div>
           <div class="lock-note" style="margin-bottom:8px;">
-            🔒 Billed (${esc(o.bill_ref)}) · Expected delivery <strong>${esc(o.expected_delivery_time_hhmm)}</strong> · Cancellation requires both participants.
+            🔒 Billed (${esc(o.bill_ref)}) · Expected delivery <strong>${esc(o.expected_delivery_time_hhmm)}</strong> · ${o.status === "CANCEL_REQUESTED" ? "Cancellation requested — OTP verification &amp; handoff details remain visible until accepted or reverted." : "Cancellation requires both participants."}
           </div>
           <div class="row">
-            ${o.status === "BILLED" ? `<button class="primary sm" data-delivering="${esc(o.order_id)}">Collected / Delivering</button>` : ""}
+            ${showDeliveringBtn ? `<button class="primary sm" data-delivering="${esc(o.order_id)}">Collected / Delivering</button>` : ""}
             <input data-otp-input="${esc(o.order_id)}" placeholder="R's 4-digit OTP" maxlength="4" style="width:140px;" />
             <button class="success sm" data-verify-otp="${esc(o.order_id)}">Verify OTP</button>
             ${cancellation.render(o.order_id)}
             <button class="warn sm" data-report-issue="${esc(o.order_id)}">Report Issue</button>
           </div>
+        `;
+      } else if (o.status === "CANCELLED" || o.status === "CANCELLED_MUTUAL") {
+        controls = `
+          <div class="divider"></div>
+          ${o.cancel_reason ? `<p class="muted">Cancellation reason: <strong>${esc(o.cancel_reason)}</strong></p>` : ""}
+          ${o.status === "CANCELLED_MUTUAL" ? cancellation.render(o.order_id) : ""}
+          ${cancelPenaltyControls(o, currentStudent)}
         `;
       } else if (o.status === "MANUAL_REVIEW") {
         controls = `
@@ -423,7 +431,6 @@
           </div>
           ${delayBanner}
           ${controls}
-          ${o.status === "CANCEL_REQUESTED" || o.status === "CANCELLED_MUTUAL" ? cancellation.render(o.order_id) : ""}
           ${chat.renderButton(o.order_id)}
         </div>
       `;
@@ -456,9 +463,40 @@
       container.querySelectorAll("[data-withdraw]").forEach((btn) => {
         btn.addEventListener("click", async () => {
           const oid = btn.dataset.withdraw;
+          const reasonInput = window.prompt(`Why are you withdrawing from ${oid}? (required)`);
+          const reason = String(reasonInput ?? "").trim();
+          if (!reason) {
+            if (reasonInput !== null) showToast("Please enter a reason before withdrawing.", true);
+            return;
+          }
           try {
-            await apiPost("/api/orders/withdraw", { student_id: currentStudent, order_id: oid });
+            await apiPost("/api/orders/withdraw", { student_id: currentStudent, order_id: oid, reason });
             showToast(`Withdrew from ${oid}. Sibling orders unaffected.`);
+            poll();
+          } catch (err) { showToast(err.message, true); }
+        });
+      });
+      container.querySelectorAll("[data-cancel-rate-order]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const oid = btn.dataset.cancelRateOrder;
+          const penaltyPoints = Number(btn.dataset.penaltyPoints);
+          const noteInput = window.prompt(
+            penaltyPoints === 0
+              ? "Optional note confirming this was a valid cancellation:"
+              : `Optional note for -${penaltyPoints} pts deduction:`,
+            ""
+          );
+          if (noteInput === null) return;
+          try {
+            await apiPost("/api/orders/cancel-rate", {
+              rater_id: currentStudent,
+              order_id: oid,
+              penalty_points: penaltyPoints,
+              note: noteInput.trim(),
+            });
+            showToast(penaltyPoints === 0
+              ? `Rated cancellation valid (0 pts deducted) on ${oid}.`
+              : `Deducted ${penaltyPoints} pts for cancellation on ${oid}.`);
             poll();
           } catch (err) { showToast(err.message, true); }
         });
