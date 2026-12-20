@@ -53,7 +53,7 @@ EARTH_RADIUS_M = 6_371_000.0
 WALK_SPEED_MPS = 1.3  # ~4.7 km/h campus walking pace
 STALE_AFTER_SECONDS = 25
 GPS_TTL_SECONDS = 15 * 60  # Auto-expire abandoned GPS pings after 15 minutes
-MAX_ACCURACY_METERS = 5_000.0
+MAX_ACCURACY_METERS = 100_000.0  # Allow desktop/Wi-Fi fallback accuracy without 400 errors; report low band instead
 ARRIVING_RADIUS_M = 40.0
 NEAR_RADIUS_M = 90.0
 BEARING_ROUND_DEG = 15
@@ -164,7 +164,10 @@ def round_accuracy_band(accuracy_m: float | None) -> tuple[int | None, str | Non
         return rounded, f"Fair (±{rounded} m)"
     if accuracy_m <= 80.0:
         return rounded, f"Rough (±{rounded} m)"
-    return rounded, "Low (±100+ m)"
+    if accuracy_m <= 500.0:
+        return rounded, f"Low (±{rounded} m)"
+    km = round(accuracy_m / 1000.0, 1)
+    return rounded, f"Low (±{km:g} km Wi-Fi/IP)"
 
 
 def estimate_eta_minutes(distance_m: float) -> tuple[int, str]:

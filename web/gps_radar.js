@@ -425,9 +425,10 @@ function makeOrderMarkup(order, role, state) {
   const tone = stageTone(order.proximity_stage, order.stale);
   const watchingThis = state.watchingOrderId === order.order_id;
   const distText = order.distance_label || (
-    order.proximity_stage === "WAITING_PIN" ? "Waiting for drop pin"
-      : order.proximity_stage === "WAITING_CARRIER" ? "Waiting for live GPS"
-      : "Radar idle"
+    order.proximity_stage === "WAITING_PIN"
+      ? (role === "receiver" ? "Santa GPS is LIVE — pin your spot" : "Santa GPS live (waiting for receiver pin)")
+      : order.proximity_stage === "WAITING_CARRIER" ? "Drop pin saved · waiting for Santa GPS"
+      : (order.can_share_carrier ? "Ready to share live GPS" : "Radar unlocks on Delivering")
   );
   const metaParts = [`${order.order_id} · ${order.food || "Order"} → ${order.location || "Campus drop"}`];
   if (order.eta_label) metaParts.push(order.eta_label);
@@ -502,7 +503,7 @@ function makeOrderMarkup(order, role, state) {
       : "";
 
   const demoHtml = demoControls
-    ? `<details class="sr-gps-demo-details"><summary>Simulated GPS Demo Mode (separate from real GPS)</summary><div class="sr-gps-demo-row">${demoControls}</div></details>`
+    ? `<details class="sr-gps-demo-details"${state.availabilityState === "denied" || state.availabilityState === "unavailable" || order.real_gps_enabled === false ? " open" : ""}><summary>Simulated GPS Demo Mode (separate from real GPS)</summary><div class="sr-gps-demo-row">${demoControls}</div></details>`
     : "";
 
   return `
@@ -986,6 +987,15 @@ export function mountGpsRadar(doc = globalThis.document, win = globalThis.window
   win.addEventListener("storage", poll);
   win.addEventListener("pagehide", () => stopBrowserWatch({ sendServerStop: true }));
   win.addEventListener("beforeunload", () => stopBrowserWatch({ sendServerStop: true }));
+
+  // Immediately react when the Real App toggles between authScreen and appShell or Wish/Santa views.
+  const appShellEl = doc.getElementById?.("appShell");
+  if (appShellEl && typeof win.MutationObserver === "function") {
+    new win.MutationObserver(() => poll()).observe(appShellEl, {
+      attributes: true,
+      attributeFilter: ["hidden"],
+    });
+  }
 
   poll();
   const timer = win.setInterval(poll, POLL_INTERVAL_MS);
