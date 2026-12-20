@@ -338,6 +338,53 @@ function injectStyles(doc) {
     .sr-gps-progress-fill.tone-stale {
       background: linear-gradient(90deg, #f5c451, #fbbf24);
     }
+    .sr-gps-graph-card {
+      margin-top: 10px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(11, 21, 38, 0.72);
+      border: 1px solid rgba(103, 232, 249, 0.2);
+    }
+    .sr-gps-graph-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted, #bccbde);
+      margin-bottom: 6px;
+    }
+    .sr-gps-graph-delta {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 9999px;
+      background: rgba(103, 232, 249, 0.16);
+      color: #67e8f9;
+    }
+    .sr-gps-graph-delta.closer {
+      background: rgba(33, 160, 104, 0.24);
+      color: #86efac;
+    }
+    .sr-gps-graph-delta.away {
+      background: rgba(245, 196, 81, 0.22);
+      color: #f5c451;
+    }
+    .sr-gps-graph-svg {
+      display: block;
+      width: 100%;
+      height: 76px;
+      overflow: visible;
+    }
+    .sr-gps-graph-foot {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10.5px;
+      color: var(--subtle, #8fa6c2);
+      margin-top: 4px;
+    }
     .sr-gps-actions {
       display: flex;
       flex-wrap: wrap;
@@ -456,6 +503,122 @@ function availabilityLabel(role, order, state) {
   return order.receiver_pin_set ? "Drop Pin Saved" : "Pin Optional";
 }
 
+function formatMetersCompact(meters) {
+  const m = Math.max(0, Math.round(Number(meters) || 0));
+  if (m >= 1000) return `${(m / 1000).toFixed(2)} km`;
+  return `${m} m`;
+}
+
+function recordDistanceHistory(orders, historyMap) {
+  const activeIds = new Set();
+  const now = Date.now();
+  for (const order of orders) {
+    if (
+      !order ||
+      order.simulated ||
+      !order.carrier_sharing ||
+      !order.receiver_pin_set ||
+      typeof order.distance_m !== "number" ||
+      !Number.isFinite(order.distance_m)
+    ) {
+      continue;
+    }
+    activeIds.add(order.order_id);
+    const list = historyMap.get(order.order_id) || [];
+    const last = list[list.length - 1];
+    if (!last || last.d !== order.distance_m || now - last.t >= 3000) {
+      list.push({ t: now, d: order.distance_m });
+      if (list.length > 36) list.shift();
+      historyMap.set(order.order_id, list);
+    }
+  }
+  for (const oid of Array.from(historyMap.keys())) {
+    if (!activeIds.has(oid)) historyMap.delete(oid);
+  }
+}
+
+function renderDistanceGraph(order, history, tone) {
+  if (
+    order.simulated ||
+    !order.carrier_sharing ||
+    !order.receiver_pin_set ||
+    typeof order.distance_m !== "number" ||
+    !Number.isFinite(order.distance_m)
+  ) {
+    return "";
+  }
+  const pts = Array.isArray(history) && history.length > 0
+    ? history
+    : [{ t: Date.now(), d: order.distance_m }];
+  const startDist = pts[0].d;
+  const nowDist = pts[pts.length - 1].d;
+  const delta = startDist - nowDist;
+  const maxDist = Math.max(...pts.map((p) => p.d), 10);
+
+  const W = 280;
+  const H = 76;
+  const padX = 8;
+  const padTop = 8;
+  const padBot = 12;
+  const plotW = W - padX * 2;
+  const plotH = H - padTop - padBot;
+
+  const coords = pts.map((p, idx) => {
+    const x = pts.length === 1
+      ? padX + plotW * 0.5
+      : padX + (idx / (pts.length - 1)) * plotW;
+    const ratio = Math.max(0, Math.min(1, p.d / maxDist));
+    const y = padTop + (1 - ratio) * plotH;
+    return { x: Number(x.toFixed(1)), y: Number(y.toFixed(1)) };
+  });
+
+  const linePoints = coords.map((c) => `${c.x},${c.y}`).join(" ");
+  const baselineY = padTop + plotH;
+  const areaPoints = coords.length === 1
+    ? `${padX},${baselineY} ${coords[0].x},${coords[0].y} ${W - padX},${baselineY}`
+    : `${coords[0].x},${baselineY} ${linePoints} ${coords[coords.length - 1].x},${baselineY}`;
+  const lastPt = coords[coords.length - 1];
+
+  const deltaCls = delta > 2 ? "closer" : delta < -2 ? "away" : "";
+  const strokeColor = tone === "stale"
+    ? "#f5c451"
+    : delta > 2 || tone === "arriving"
+      ? "#34d399"
+      : "#67e8f9";
+  const deltaLabel = delta > 2
+    ? `↓ ${formatMetersCompact(delta)} closer`
+    : delta < -2
+      ? `↑ +${formatMetersCompact(Math.abs(delta))} farther`
+      : `Live · ${formatMetersCompact(nowDist)}`;
+  const gradId = `srDistGrad_${String(order.order_id || "x").replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+
+  return `
+    <div class="sr-gps-graph-card" aria-label="Live distance decreasing graph">
+      <div class="sr-gps-graph-head">
+        <span>📉 Live Distance Trend</span>
+        <span class="sr-gps-graph-delta ${deltaCls}">${escapeHtml(deltaLabel)}</span>
+      </div>
+      <svg class="sr-gps-graph-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${strokeColor}" stop-opacity="0.38" />
+            <stop offset="100%" stop-color="${strokeColor}" stop-opacity="0.02" />
+          </linearGradient>
+        </defs>
+        <line x1="${padX}" y1="${baselineY}" x2="${W - padX}" y2="${baselineY}" stroke="rgba(134,239,172,0.35)" stroke-width="1" stroke-dasharray="4 3" />
+        <polygon points="${areaPoints}" fill="url(#${gradId})" />
+        ${coords.length > 1 ? `<polyline points="${linePoints}" fill="none" stroke="${strokeColor}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />` : ""}
+        <circle cx="${lastPt.x}" cy="${lastPt.y}" r="4.2" fill="${strokeColor}" stroke="#0b1526" stroke-width="1.5" />
+      </svg>
+      <div class="sr-gps-graph-foot">
+        <span>Start: ${escapeHtml(formatMetersCompact(startDist))}</span>
+        <span>Drop-off: 0 m</span>
+        <span>Now: ${escapeHtml(formatMetersCompact(nowDist))}</span>
+      </div>
+    </div>
+  `;
+}
+
 function makeOrderMarkup(order, role, state) {
   const tone = stageTone(order.proximity_stage, order.stale);
   const watchingThis = state.watchingOrderId === order.order_id;
@@ -487,7 +650,9 @@ function makeOrderMarkup(order, role, state) {
     chips.push(`<span class="sr-gps-chip demo">DEMO</span>`);
   }
 
-  const progressBar = typeof order.progress_pct === "number"
+  const distanceGraph = renderDistanceGraph(order, state.distanceHistoryByOrder?.get(order.order_id), tone);
+
+  const progressBar = !order.simulated && typeof order.progress_pct === "number"
     ? `
       <div class="sr-gps-progress-wrap" aria-label="Estimated walk progress">
         <span>${escapeHtml(order.canteen || "Pickup")}</span>
@@ -569,6 +734,7 @@ function makeOrderMarkup(order, role, state) {
           <div class="sr-gps-chips">${chips.join("")}</div>
         </div>
       </div>
+      ${distanceGraph}
       ${progressBar}
       <div class="sr-gps-actions">${buttons.join("")}</div>
       ${noticeHtml}
@@ -689,6 +855,7 @@ export function mountGpsRadar(doc = globalThis.document, win = globalThis.window
     orders: [],
     feedbackByOrder: new Map(),
     demoStepByOrder: new Map(),
+    distanceHistoryByOrder: new Map(),
   };
 
   function setFeedback(orderId, text, isError = false) {
@@ -758,6 +925,7 @@ export function mountGpsRadar(doc = globalThis.document, win = globalThis.window
     if (state.studentId !== reqSid || state.role !== reqRole) return;
     state.feedbackByOrder.delete(orderId);
     state.orders = state.orders.map((o) => (o.order_id === orderId ? updated : o));
+    recordDistanceHistory(state.orders, state.distanceHistoryByOrder);
     render();
   }
 
@@ -955,6 +1123,7 @@ export function mountGpsRadar(doc = globalThis.document, win = globalThis.window
     state.orders = [];
     state.feedbackByOrder.clear();
     state.demoStepByOrder.clear();
+    state.distanceHistoryByOrder.clear();
     state.availabilityState = "ready";
     state.surface = nextCtx?.surface || null;
     state.role = nextCtx?.role || null;
@@ -1005,6 +1174,7 @@ export function mountGpsRadar(doc = globalThis.document, win = globalThis.window
       if (!json?.ok || myEpoch !== state.pollEpoch) return;
       state.gpsDisabled = json.data?.gps_enabled === false;
       state.orders = Array.isArray(json.data?.orders) ? json.data.orders : [];
+      recordDistanceHistory(state.orders, state.distanceHistoryByOrder);
       if (
         state.watchingOrderId &&
         !state.orders.some((o) => o.order_id === state.watchingOrderId && o.can_share_carrier)

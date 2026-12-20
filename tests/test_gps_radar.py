@@ -855,6 +855,42 @@ assert.match(html, /Fair \(±20 m\)/);
 assert.match(html, /64%/);
 assert.match(html, /screen locks/i);
 assert.match(html, /Simulated GPS Demo Mode/i);
+assert.match(html, /Live Distance Trend/);
+assert.match(html, /Start: 150 m/);
+
+// Second real update with decreased distance renders decreasing trend + polyline
+let nextDist = 60;
+win.fetch = async () => {
+  if (failNext) throw new Error("offline");
+  return {
+    ok: true,
+    status: 200,
+    async json() {
+      return {
+        ok: true,
+        data: {
+          gps_enabled: true,
+          real_gps_enabled: true,
+          orders: [{
+            order_id: "O1", food: "Pasta", canteen: "Main Canteen", location: "H3 Gate",
+            status: "DELIVERING", can_share_carrier: false, can_pin_receiver: true,
+            real_gps_enabled: true, carrier_sharing: true, receiver_pin_set: true,
+            distance_m: nextDist, distance_label: `~${nextDist} m away`, proximity_stage: "APPROACHING",
+            eta_min: 1, eta_label: "~1 min walk", progress_pct: 85,
+            accuracy_m: 12, accuracy_label: "Good (±12 m)",
+            bearing_deg: 345, bearing_label: "N",
+            age_seconds: 2, age_label: "Last seen 2s ago", stale: false, simulated: false,
+          }],
+        },
+      };
+    },
+  };
+};
+await mounted.poll();
+const html2 = mounted.card.querySelector("#gpsRadarBody").innerHTML;
+assert.match(html2, /↓ 90 m closer/);
+assert.match(html2, /Now: 60 m/);
+assert.match(html2, /<polyline /);
 
 // Scenario 9: Network interruption leaves existing radar visible and recovers
 failNext = true;
