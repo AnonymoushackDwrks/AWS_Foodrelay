@@ -136,14 +136,13 @@ function mountApiBackendBar(containerId = "apiBackendBar") {
   const mode = getApiMode();
   const awsUrl = getAwsApiBaseUrl();
   host.innerHTML = `
-    <div class="row" style="justify-content:space-between; gap:10px;">
+    <div class="api-bar-inner">
       <div class="row">
         <span class="muted"><strong>Backend API:</strong></span>
         <button type="button" class="sm ${mode === "local" ? "primary" : ""}" data-api-switch="local">Local</button>
         <button type="button" class="sm ${mode === "aws" ? "primary" : ""}" data-api-switch="aws">Live AWS</button>
-        <input type="url" id="awsApiUrlInput" value="${esc(awsUrl)}"
-               placeholder="https://xxxx.execute-api.ap-south-1.amazonaws.com"
-               style="min-width:260px; max-width:360px; padding:4px 8px;" />
+        <input type="url" id="awsApiUrlInput" class="api-url-input" value="${esc(awsUrl)}"
+               placeholder="https://xxxx.execute-api.ap-south-1.amazonaws.com" />
         <button type="button" class="sm success" id="btnSaveAwsApi">Save URL</button>
       </div>
       <div class="row">
@@ -659,6 +658,7 @@ function createOrderChat(containerId, getStudent, refresh) {
           const latestPeerMsg = [...view.messages].reverse().find((m) => m.sender !== student);
           const preview = latestPeerMsg ? latestPeerMsg.text.slice(0, 60) : "";
           showToast(`New message from ${view.peer} on ${id}: "${preview}"`);
+          if (typeof playSantaChime === "function") playSantaChime("confirm");
         }
         const nextUnread = getUnreadCount(id);
         if (nextUnread !== prevUnread) accessChanged = true;

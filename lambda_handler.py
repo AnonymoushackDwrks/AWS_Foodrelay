@@ -21,6 +21,7 @@ from store import ConcurrencyConflictError, InMemoryStore, StateStore
 PAGE_ROUTES = {
     "/": "index.html",
     "/index.html": "index.html",
+    "/app": "index.html",
     "/source": "source.html",
     "/source.html": "source.html",
     "/receiver": "receiver.html",
@@ -295,6 +296,7 @@ def handle_event(
                 latest_delivery=body.get("latest_delivery", ""),
                 contact_number=body.get("contact_number", ""),
                 canteen=body.get("canteen", DEFAULT_CANTEEN),
+                auto_expire_minutes=body.get("auto_expire_minutes"),
             )
             status_code = 201
             payload = {"ok": True, "order_id": order.order_id}
@@ -395,6 +397,8 @@ def handle_event(
             if isinstance(minutes, str) and minutes.isdigit():
                 minutes = int(minutes)
             payload = {"ok": True, "data": engine.advance_time(minutes)}
+        elif path == "/api/clock/sync":
+            payload = {"ok": True, "data": engine.sync_real_clock(body.get("time"))}
         elif path == "/api/clock/jump":
             payload = {"ok": True, "data": engine.jump_to_time(body.get("time", ""))}
         elif path == "/api/orders/dispatch":
@@ -470,6 +474,31 @@ def handle_event(
             if not ok:
                 return _json_response(501, result)
             payload = {"ok": True, **(result if isinstance(result, dict) else {"data": result})}
+        elif path == "/api/auth/login":
+            account = engine.register_or_login(
+                username=body.get("username", ""),
+                password=body.get("password", ""),
+                mode=body.get("mode", "login"),
+                display_name=body.get("display_name", ""),
+                contact_number=body.get("contact_number", ""),
+                default_address=body.get("default_address", ""),
+            )
+            payload = {"ok": True, "account": account}
+        elif path == "/api/auth/guest":
+            account = engine.login_guest(
+                name=body.get("name", ""),
+                contact_number=body.get("contact_number", ""),
+                default_address=body.get("default_address", ""),
+            )
+            payload = {"ok": True, "account": account}
+        elif path == "/api/profile/update":
+            account = engine.update_profile(
+                student_id=body.get("student_id", ""),
+                display_name=body.get("display_name"),
+                contact_number=body.get("contact_number"),
+                default_address=body.get("default_address"),
+            )
+            payload = {"ok": True, "account": account}
         elif path == "/api/reset":
             engine.reset()
             version = active_store.clear()

@@ -2,85 +2,2144 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>FoodRelay M1 — 3-Page Simulator Hub</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0B1526" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="SantaRelay" />
+  <link rel="manifest" href="/static/manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <title>SantaRelay</title>
   <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/real_app.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <span>FoodRelay M1</span>
-      <span class="role-pill role-monitor">M2 · 1R–1S &amp; 3R–1S Simulator</span>
-    </div>
-    <div class="clock-chip" id="clockChip">--:--</div>
-  </header>
+  <div id="toast" class="toast sr-toast-float" role="status" aria-live="polite"></div>
 
-  <main class="container">
-    <div id="toast" class="toast"></div>
-    <section class="card" id="apiBackendBar"></section>
-    <div class="card">
-      <h2>Open 3 Pages Side-by-Side (All Synced Live!)</h2>
-      <p class="muted" style="margin:0;">
-        Every tab shares the <strong>same single in-memory session</strong> and auto-refreshes every 1 second.
-        Open all 3 links in separate browser tabs/windows to test the complete Source ↔ Receiver interaction,
-        5-min anti-spam buffer, expected bill time, billing lock, OTP handoff, Honor Score %, and mutual ratings.
-      </p>
-    </div>
+  <!-- =====================================================================
+       SCREEN 1: LOGIN / CREATE ACCOUNT / GUEST
+       ===================================================================== -->
+  <main id="authScreen" class="sr-auth-wrap">
+    <section class="sr-auth-card" aria-label="Welcome to SantaRelay">
+      <div class="sr-auth-window">
+        <svg viewBox="0 0 440 176" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <defs>
+            <linearGradient id="loginSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#0B1526"></stop>
+              <stop offset="100%" stop-color="#1D2E4B"></stop>
+            </linearGradient>
+            <radialGradient id="loginGlow" cx="50%" cy="65%" r="55%">
+              <stop offset="0%" stop-color="#F5C451" stop-opacity="0.45"></stop>
+              <stop offset="100%" stop-color="#F5C451" stop-opacity="0"></stop>
+            </radialGradient>
+          </defs>
+          <rect width="440" height="176" fill="url(#loginSky)"></rect>
+          <circle cx="58" cy="28" r="1.5" fill="#F8FAFC" opacity="0.6"></circle>
+          <circle cx="122" cy="18" r="1.2" fill="#BCCBDE" opacity="0.45"></circle>
+          <circle cx="204" cy="42" r="1.6" fill="#F8FAFC" opacity="0.6"></circle>
+          <circle cx="288" cy="24" r="1.3" fill="#BCCBDE" opacity="0.45"></circle>
+          <circle cx="372" cy="36" r="1.5" fill="#F8FAFC" opacity="0.55"></circle>
+          <path d="M 0 132 Q 110 112 220 128 Q 330 112 440 126 L 440 176 L 0 176 Z" fill="#101D33"></path>
+          <rect x="304" y="54" width="66" height="82" rx="4" fill="#182844" stroke="#2B3F60" stroke-width="1"></rect>
+          <rect x="298" y="48" width="78" height="7" rx="3" fill="#223452"></rect>
+          <rect x="318" y="68" width="13" height="16" rx="2" fill="#F5C451" opacity="0.9"></rect>
+          <rect x="344" y="68" width="13" height="16" rx="2" fill="#0F1B30"></rect>
+          <rect x="318" y="96" width="13" height="16" rx="2" fill="#0F1B30"></rect>
+          <rect x="344" y="96" width="13" height="16" rx="2" fill="#F5C451" opacity="0.35"></rect>
+          <path d="M 156 142 C 202 138, 224 128, 258 126" fill="none" stroke="#F5C451" stroke-width="1.8" stroke-linecap="round" opacity="0.85"></path>
+          <g transform="translate(246, 98)">
+            <ellipse cx="8" cy="33" rx="7" ry="2" fill="#0B1526" opacity="0.6"></ellipse>
+            <line x1="6" y1="23" x2="3" y2="32" stroke="#BCCBDE" stroke-width="2" stroke-linecap="round"></line>
+            <line x1="10" y1="23" x2="13" y2="32" stroke="#F8FAFC" stroke-width="2" stroke-linecap="round"></line>
+            <path d="M 3 11 C 3 9, 13 9, 13 11 L 14 23 L 2 23 Z" fill="#223452"></path>
+            <circle cx="8" cy="6" r="3.8" fill="#F8FAFC"></circle>
+            <path d="M 3.5 10 Q 8 13 12.5 10" fill="none" stroke="#D9414E" stroke-width="2.6" stroke-linecap="round"></path>
+            <path d="M 4.5 11 L -1 15.5" fill="none" stroke="#D9414E" stroke-width="2.2" stroke-linecap="round"></path>
+            <rect x="13" y="17" width="6" height="8" rx="1.4" fill="#F5C451"></rect>
+          </g>
+          <rect x="0" y="0" width="12" height="176" fill="#0B1526"></rect>
+          <rect x="428" y="0" width="12" height="176" fill="#0B1526"></rect>
+          <rect x="0" y="0" width="440" height="8" fill="#0B1526"></rect>
+          <line x1="220" y1="0" x2="220" y2="142" stroke="#0B1526" stroke-width="6"></line>
+          <ellipse cx="118" cy="144" rx="115" ry="38" fill="url(#loginGlow)"></ellipse>
+          <rect x="0" y="140" width="440" height="36" fill="#182844"></rect>
+          <rect x="0" y="140" width="440" height="4.5" fill="#F5C451" opacity="0.58"></rect>
+          <g transform="translate(64, 104)">
+            <path class="steam-wisp" d="M 10 12 C 8 8, 12 5, 10 1" fill="none" stroke="#F8FAFC" stroke-width="1.5" stroke-linecap="round"></path>
+            <path class="steam-wisp" d="M 17 11 C 15 7, 19 4, 17 0" fill="none" stroke="#F5C451" stroke-width="1.5" stroke-linecap="round"></path>
+            <path d="M 24 19 C 30 19, 30 29, 24 29" fill="none" stroke="#BCCBDE" stroke-width="2.4" stroke-linecap="round"></path>
+            <rect x="5" y="15" width="19" height="22" rx="3" fill="#BCCBDE" stroke="#F8FAFC" stroke-width="1"></rect>
+            <ellipse cx="14.5" cy="15" rx="9.5" ry="2.2" fill="#223452"></ellipse>
+          </g>
+          <g transform="translate(120, 122)">
+            <path d="M 0 18 L 36 14 L 72 18 L 72 24 L 36 20 L 0 24 Z" fill="#B92F42"></path>
+            <path d="M 3 15 L 36 11 L 36 19 L 3 22 Z" fill="#F8FAFC"></path>
+            <path d="M 36 11 L 69 15 L 69 22 L 36 19 Z" fill="#BCCBDE"></path>
+          </g>
+        </svg>
+        <button type="button" class="toggle-chip sr-auth-window-toggle" data-snow-toggle aria-pressed="true" title="Toggle snow">
+          <svg class="chip-icon" viewBox="0 0 24 24" fill="none" stroke="#67E8F9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/><path d="m20 16-4-4 4-4"/><path d="m4 8 4 4-4 4"/><path d="m16 4-4 4-4-4"/><path d="m8 20 4-4 4 4"/></svg>
+          <span data-toggle-label>Snow on</span>
+        </button>
+      </div>
 
-    <div class="grid-3">
-      <a class="hub-card" href="/source?student=ST04" target="_blank" rel="noopener">
-        <span class="role-pill role-source">Page 1 · Source (S)</span>
-        <h3>Carrier at Canteen</h3>
-        <p class="muted">
-          Turn ON active status at the canteen (optional leave time &amp; destination), see Layer-1 Time + Layer-2 Location ranked requests,
-          accept 1 order, set expected bill time, mark billed + delivery ETA, enter R's OTP, withdraw before billing, and rate R.
-        </p>
-      </a>
+      <div class="sr-auth-body">
+        <div>
+          <h1 class="hero-wordmark" style="font-size:28px;">
+            Santa<span class="brand-relay">Relay<svg viewBox="0 0 68 8" class="brand-relay-trail" aria-hidden="true"><path d="M 2 5 C 20 7, 44 2, 66 4" fill="none" stroke="#F5C451" stroke-width="2.4" stroke-linecap="round"></path></svg></span>
+          </h1>
+          <p class="hero-tagline" style="font-size:13.5px; margin-top:6px;">
+            Stay warm. Make a wish. Someone heading your way can help.
+          </p>
+        </div>
 
-      <a class="hub-card" href="/receiver?student=ST01" target="_blank" rel="noopener">
-        <span class="role-pill role-receiver">Page 2 · Receiver (R)</span>
-        <h3>Student Ordering Food</h3>
-        <p class="muted">
-          Create a request with food, free-text destination (no default hostel), delivery window &amp; contact number.
-          See ranked active sources, live bill/delivery times, private 4-digit OTP, cancel before billing (blocked after!), and rate S.
-        </p>
-      </a>
+        <div class="sr-auth-tabs" role="tablist" aria-label="Account mode">
+          <button type="button" class="sr-auth-tab active" data-auth-tab="login" role="tab" aria-selected="true">Sign In</button>
+          <button type="button" class="sr-auth-tab" data-auth-tab="register" role="tab" aria-selected="false">Create Account</button>
+        </div>
 
-      <a class="hub-card" href="/monitor" target="_blank" rel="noopener">
-        <span class="role-pill role-monitor">Page 3 · Interaction Monitor</span>
-        <h3>How Interaction Works Live</h3>
-        <p class="muted">
-          Control the virtual clock (+1m, +2m, +5m, +10m, +30m, Jump to HH:MM), inspect Honor Score % board (privacy-safe),
-          all active sources &amp; orders, exact event timeline including blocked attempts, and reset the session.
-        </p>
-      </a>
-    </div>
+        <form id="authForm" style="display:flex; flex-direction:column; gap:10px;">
+          <div>
+            <label for="authUsername">Username</label>
+            <input id="authUsername" type="text" placeholder="Unique name (e.g. meera_k)" autocomplete="username" required />
+          </div>
+          <div>
+            <label for="authPassword">Password</label>
+            <input id="authPassword" type="password" placeholder="At least 4 characters" autocomplete="current-password" required />
+          </div>
+          <button type="submit" id="authSubmitBtn" class="danger btn-lg" style="margin-top:4px;">Sign In</button>
+        </form>
 
-    <div class="card" style="margin-top:14px;">
-      <h3>Quick 7-Step Test Flow</h3>
-      <ol style="margin:6px 0 0 18px; color:var(--muted); font-size:13px;">
-        <li>In <strong>Receiver</strong> (ST01), place an order: <em>Pasta</em> → <em>H3 Gate</em>, window <em>20:05–20:20</em>.</li>
-        <li>In <strong>Source</strong> (ST04), turn ON Active at <em>Main Canteen</em> (optional leave <em>20:00</em>, dest <em>H3 Gate</em>).</li>
-        <li>Check both tabs see each other ranked (Layer-1 Time, Layer-2 Location) with contacts <strong>hidden</strong>.</li>
-        <li>In <strong>Source</strong> (ST04), click <strong>Accept</strong> → contacts reveal, private 4-digit OTP appears only on Receiver tab, 5-min buffer starts!</li>
-        <li>Test <strong>Option 1</strong> (<em>Expected Bill Time</em>, e.g. <em>20:15</em> if eating) — satisfies 5-min buffer while R can still cancel before billing.</li>
-        <li>Test <strong>Option 2</strong> (<em>Mark Billed</em> + <em>Expected Delivery Time</em>) — try cancelling on either R or S tab → <strong>BLOCKED</strong>!</li>
-        <li>Read OTP from <strong>Receiver</strong> tab, enter it on <strong>Source</strong> tab → <code>DELIVERED</code>, Honor Score updated, mutual 1–5★ rating unlocked!</li>
-      </ol>
-    </div>
+        <div class="sr-or-divider">or</div>
+
+        <form id="guestForm" class="sr-guest-box">
+          <label for="guestName" style="margin:0;">Continue as Guest (no password needed)</label>
+          <div class="row" style="flex-wrap:nowrap;">
+            <input id="guestName" type="text" placeholder="Your name (e.g. Arjun)" style="flex:1;" />
+            <button type="submit" class="primary" style="white-space:nowrap;">Join Guest</button>
+          </div>
+        </form>
+
+        <div class="sr-subtle-credit">SantaRelay · Amrita Campus · Powered by FoodRelay</div>
+      </div>
+    </section>
   </main>
 
+  <!-- =====================================================================
+       SCREEN 2: THE REAL APP
+       ===================================================================== -->
+  <div id="appShell" class="sr-app-shell" hidden>
+    <header class="sr-topbar">
+      <div style="display:flex; align-items:center; gap:7px;">
+        <div class="brand-mark" style="font-size:15.5px; font-weight:800; letter-spacing:-0.02em;">
+          Santa<span class="brand-relay">Relay<svg viewBox="0 0 68 8" class="brand-relay-trail" aria-hidden="true"><path d="M 2 5 C 20 7, 44 2, 66 4" fill="none" stroke="#F5C451" stroke-width="2.2" stroke-linecap="round"></path></svg></span>
+        </div>
+        <span class="sr-live-clock" id="liveClockPill" title="Live current time">--:--</span>
+      </div>
+
+      <div class="sr-mode-switch" role="group" aria-label="Switch mode">
+        <button type="button" class="sr-mode-btn active" id="modeWishBtn" data-mode="wish">Wish</button>
+        <button type="button" class="sr-mode-btn" id="modeSantaBtn" data-mode="santa">Santa</button>
+      </div>
+
+      <button type="button" class="sr-avatar-btn" id="openProfileBtn" aria-label="Open profile">
+        <span class="sr-avatar-dot" id="headerAvatar">?</span>
+        <span class="sr-avatar-meta" id="headerPts">0 pts</span>
+      </button>
+    </header>
+
+    <main class="sr-main">
+      <!-- ==================== HOME TAB (ACTIVE ONLY) ==================== -->
+      <div id="tabHome" style="display:flex; flex-direction:column; gap:14px;">
+
+        <!-- WISH MODE -->
+        <div id="wishModeView" style="display:flex; flex-direction:column; gap:14px;">
+          <!-- 1. TOP: Active Santas -->
+          <section class="sr-section-card" aria-label="Active Santas right now">
+            <div class="sr-section-head">
+              <h2 class="sr-section-title">🎅 Active Right Now</h2>
+              <span class="badge tier-good" id="activeSantasCount">0 active</span>
+            </div>
+            <div id="activeSantasList" class="sr-helper-list"></div>
+          </section>
+
+          <!-- 2. TOP: My Active Wishes -->
+          <section class="sr-section-card" aria-label="My active wishes">
+            <div class="sr-section-head">
+              <h2 class="sr-section-title">✨ Active Wishes</h2>
+              <span class="muted" id="activeWishesCount">0 active</span>
+            </div>
+            <div id="myActiveWishesList"></div>
+          </section>
+
+          <!-- 3. BELOW: Make a Wish (Amrita Spots + Multi-Item Checklist!) -->
+          <section class="sr-section-card" id="makeWishCard" aria-label="Make a wish">
+            <div class="sr-section-head">
+              <h2 class="sr-section-title">🎁 Make a Wish</h2>
+              <button type="button" class="sr-sched-pill-btn" data-open-schedule="wish">📅 Schedule</button>
+            </div>
+
+            <div id="missingProfilePrompt" class="sr-inline-warn" hidden>
+              <span>Add your phone number in Profile before placing a wish.</span>
+              <button type="button" class="sm primary" id="btnPromptProfile">Open Profile</button>
+            </div>
+
+            <!-- Amrita Campus Spot Picker (Filters Menu to Valid Spot Items!) -->
+            <div>
+              <label for="wShop">Amrita Campus Spot</label>
+              <div class="sr-spot-chips" id="wishShopChips" style="margin-bottom:6px;"></div>
+              <input id="wShop" value="Main Canteen" placeholder="Pick a spot above or type custom…" />
+            </div>
+
+            <!-- Spot-Specific Valid Menu / Checklist Catalog -->
+            <div>
+              <div class="sr-section-head" style="margin-bottom:6px;">
+                <span class="muted" id="catalogSpotLabel" style="font-weight:600;">Showing items from Main Canteen</span>
+                <button type="button" class="ghost sm" id="toggleAllMenuBtn" style="min-height:28px; padding:2px 8px;">Show all spots</button>
+              </div>
+              <div class="sr-item-grid" id="catalogItems"></div>
+            </div>
+
+            <!-- Custom Item Quick-Add into Checklist -->
+            <div class="row" style="flex-wrap:nowrap;">
+              <input id="wCustomItem" placeholder="Add custom item to checklist…" style="flex:1;" />
+              <button type="button" class="sm primary" id="btnAddCustomItem" style="white-space:nowrap;">+ Add</button>
+            </div>
+
+            <!-- Multi-Item Checklist Wish Bag -->
+            <div class="sr-bag-panel" id="wishBagPanel">
+              <div class="sr-bag-head">
+                <span id="wishBagCount">Wish Checklist · 0 items</span>
+                <button type="button" class="ghost sm" id="btnClearBag" style="min-height:24px; padding:2px 8px; font-size:11.5px;" hidden>Clear</button>
+              </div>
+              <div id="wishBagList" class="sr-bag-list">
+                <span class="muted">Tap items above to build a multi-item checklist!</span>
+              </div>
+            </div>
+
+            <form id="wishForm" style="display:flex; flex-direction:column; gap:11px;">
+              <div>
+                <label for="wLocation">Drop Point *</label>
+                <input id="wLocation" placeholder="Uses your profile address" required />
+              </div>
+
+              <!-- Point 4: Replace From/By with ASAP Quick vs Choose Interval -->
+              <div>
+                <label style="margin-bottom:6px;">Delivery Timing</label>
+                <div class="sr-timing-toggle" role="tablist" aria-label="Delivery timing mode">
+                  <button type="button" class="sr-timing-btn active" data-timing-mode="asap">⚡ As Early As Possible</button>
+                  <button type="button" class="sr-timing-btn" data-timing-mode="interval">🕒 Choose Interval</button>
+                </div>
+              </div>
+
+              <div id="asapPreviewBox" class="sr-asap-preview">
+                ⚡ Quick wish: starting <strong id="asapNowText">Now</strong> (expires in 5 min if no Santa accepts)
+              </div>
+
+              <div id="intervalPickerRow" style="display:grid; grid-template-columns:1fr 1fr; gap:8px;" hidden>
+                <div>
+                  <label>Start (Now / Time)</label>
+                  <button type="button" class="sr-time-trigger" id="wEarliestBtn" data-pick-time="wEarliest">
+                    <span id="wEarliestVal">--:--</span><span>🕒</span>
+                  </button>
+                  <input type="hidden" id="wEarliest" />
+                </div>
+                <div>
+                  <label>By (End Time)</label>
+                  <button type="button" class="sr-time-trigger" id="wLatestBtn" data-pick-time="wLatest">
+                    <span id="wLatestVal">--:--</span><span>🕒</span>
+                  </button>
+                  <input type="hidden" id="wLatest" />
+                </div>
+              </div>
+
+              <button type="submit" class="primary btn-lg" id="postWishBtn">Post Wish Checklist</button>
+            </form>
+          </section>
+        </div>
+
+        <!-- SANTA MODE -->
+        <div id="santaModeView" style="display:flex; flex-direction:column; gap:14px;" hidden>
+          <!-- 1. TOP: Active Status Card -->
+          <section class="sr-status-hero" id="santaStatusHero" aria-label="Active delivery status">
+            <div class="sr-status-top">
+              <div>
+                <h2 style="margin:0; font-size:17px; font-weight:800;" id="santaHeroHeadline">You're offline</h2>
+                <p class="muted" style="margin:3px 0 0;" id="santaHeroSub">Go active to accept wishes heading your way.</p>
+              </div>
+              <div class="row">
+                <button type="button" class="sr-sched-pill-btn" data-open-schedule="santa">📅</button>
+                <button type="button" class="sr-switch-pill off" id="santaToggleBtn">Go Active</button>
+              </div>
+            </div>
+
+            <div class="field-grid">
+              <div>
+                <label for="sPickup">Amrita Pickup Spot</label>
+                <div class="sr-spot-chips" id="santaShopChips" style="margin-bottom:6px;"></div>
+                <input id="sPickup" value="Main Canteen" placeholder="Any campus spot…" />
+              </div>
+              <div>
+                <label for="sHeading">Heading To (optional)</label>
+                <input id="sHeading" placeholder="e.g. Block A / H3 Gate" />
+              </div>
+            </div>
+
+            <div class="row" style="justify-content:space-between; align-items:flex-end;">
+              <div style="flex:1; min-width:150px;">
+                <label>Leaving Around (optional)</label>
+                <button type="button" class="sr-time-trigger" id="sLeaveBtn" data-pick-time="sLeave">
+                  <span id="sLeaveVal" class="placeholder">Tap to pick time</span><span>🕒</span>
+                </button>
+                <input type="hidden" id="sLeave" />
+              </div>
+              <button type="button" class="sr-free-out-chip" id="santaFreeNowBtn" style="min-height:42px;">⚡ Free &amp; Out Now</button>
+              <button type="button" class="success" id="santaSaveBtn" style="min-height:42px;">Save &amp; Go Active</button>
+            </div>
+          </section>
+
+          <!-- Incoming Offers -->
+          <section class="sr-section-card offer-banner" id="santaOffersCard" hidden>
+            <div class="sr-section-head">
+              <h2 class="sr-section-title">🔔 Incoming Wish Offer</h2>
+              <span class="badge badge-offered">OFFERED</span>
+            </div>
+            <div id="santaOffersList"></div>
+          </section>
+
+          <!-- 2. TOP: Open Wishes -->
+          <section class="sr-section-card" aria-label="Open wishes">
+            <div class="sr-section-head">
+              <h2 class="sr-section-title">📋 Open Wishes</h2>
+              <span class="badge" id="openWishesCount">0 waiting</span>
+            </div>
+            <div id="santaOpenWishesList"></div>
+          </section>
+
+          <!-- 3. BELOW: My Active Delivery -->
+          <section class="sr-section-card" id="santaActiveDeliveryCard" hidden>
+            <div class="sr-section-head">
+              <h2 class="sr-section-title">🎒 My Active Delivery</h2>
+              <span class="badge badge-accepted">ACTIVE</span>
+            </div>
+            <div id="santaActiveDeliveryList"></div>
+          </section>
+        </div>
+      </div>
+
+      <!-- ==================== PAST ACTIVITY TAB ==================== -->
+      <div id="tabPast" style="display:flex; flex-direction:column; gap:14px;" hidden>
+        <section class="sr-section-card">
+          <div class="sr-section-head">
+            <h2 class="sr-section-title">🕒 Past Activity</h2>
+            <span class="muted" id="pastSummary">0 items</span>
+          </div>
+          <div class="sr-filter-row" role="tablist" aria-label="Filter past activity">
+            <button type="button" class="sr-filter-pill active" data-past-filter="all">All</button>
+            <button type="button" class="sr-filter-pill" data-past-filter="wishes">Wishes Fulfilled</button>
+            <button type="button" class="sr-filter-pill" data-past-filter="deliveries">Deliveries Done</button>
+          </div>
+          <div id="pastActivityList" style="display:flex; flex-direction:column; gap:10px;"></div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Bottom Nav -->
+    <nav class="sr-bottom-bar" aria-label="App navigation">
+      <button type="button" class="sr-nav-btn active" data-nav-tab="home">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        <span>Home</span>
+        <span class="sr-nav-badge" id="homeNavBadge" hidden>0</span>
+      </button>
+      <button type="button" class="sr-nav-btn" data-nav-tab="past">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        <span>Past Activity</span>
+      </button>
+      <button type="button" class="sr-nav-btn" data-nav-tab="profile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <span>Profile</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- =====================================================================
+       PROFILE SHEET / MODAL
+       ===================================================================== -->
+  <dialog id="profileDialog" class="sr-modal" aria-labelledby="profileModalTitle">
+    <div class="sr-section-head" style="margin-bottom:10px;">
+      <div style="display:flex; align-items:center; gap:10px;">
+        <span class="sr-avatar-dot" id="profileAvatarBig" style="width:42px; height:42px; font-size:16px;">?</span>
+        <div>
+          <h2 id="profileModalTitle" style="margin:0; font-size:17px;">Profile</h2>
+          <div class="muted" id="profileHandle">@user</div>
+        </div>
+      </div>
+      <button type="button" class="sm" id="closeProfileBtn">Close</button>
+    </div>
+
+    <div class="sr-stat-grid">
+      <div class="sr-stat-box">
+        <div class="sr-stat-val" id="statRating">★ 5.0</div>
+        <div class="sr-stat-lbl">Rating</div>
+      </div>
+      <div class="sr-stat-box">
+        <div class="sr-stat-val pine" id="statHonor">100%</div>
+        <div class="sr-stat-lbl">Reliability</div>
+      </div>
+      <div class="sr-stat-box">
+        <div class="sr-stat-val cyan" id="statCredits">0 pts</div>
+        <div class="sr-stat-lbl">Credits</div>
+      </div>
+    </div>
+
+    <form id="profileForm" style="display:flex; flex-direction:column; gap:10px;">
+      <div>
+        <label for="profDisplayName">Display Name</label>
+        <input id="profDisplayName" placeholder="Your name" />
+      </div>
+      <div>
+        <label for="profPhone">Contact Number (shared only after a match)</label>
+        <input id="profPhone" type="tel" placeholder="e.g. 9876543210" />
+      </div>
+      <div>
+        <label for="profAddress">Default Drop Address / Hostel</label>
+        <input id="profAddress" placeholder="e.g. Block A Gate, H3 Gate, Library" />
+      </div>
+      <button type="submit" class="primary btn-lg" style="margin-top:4px;">Save Profile</button>
+    </form>
+
+    <div class="divider"></div>
+    <div class="row" style="justify-content:space-between;">
+      <div class="row">
+        <button type="button" class="toggle-chip" data-snow-toggle aria-pressed="true"><span data-toggle-label>Snow on</span></button>
+        <button type="button" class="toggle-chip" data-sound-toggle aria-pressed="true"><span data-toggle-label>Chimes on</span></button>
+      </div>
+      <button type="button" class="danger sm" id="signOutBtn">Sign Out</button>
+    </div>
+  </dialog>
+
+  <!-- =====================================================================
+       TIME PICKER + SHIFT-REGISTER NUMERIC KEYPAD MODAL (Points 2, 3, 7)
+       ===================================================================== -->
+  <dialog id="timePickerDialog" class="sr-modal" aria-labelledby="timePickerTitle">
+    <div class="sr-section-head" style="margin-bottom:10px;">
+      <h2 id="timePickerTitle" style="margin:0; font-size:17px;">Pick Time</h2>
+      <button type="button" class="sm" id="tpCloseBtn">Close</button>
+    </div>
+
+    <div id="tpQuickView">
+      <div class="sr-time-preview">
+        <div class="sr-time-digits" id="tpBaseLabel">Now</div>
+        <div class="sr-time-hint">Tap Now, a quick jump (+5 to +50 min), or Custom keypad</div>
+      </div>
+      <div class="sr-quick-times" id="tpQuickGrid">
+        <button type="button" class="sr-quick-time-btn now" data-tp-offset="0">Now</button>
+        <button type="button" class="sr-quick-time-btn" data-tp-offset="5">+5 min</button>
+        <button type="button" class="sr-quick-time-btn" data-tp-offset="10">+10 min</button>
+        <button type="button" class="sr-quick-time-btn" data-tp-offset="15">+15 min</button>
+        <button type="button" class="sr-quick-time-btn" data-tp-offset="20">+20 min</button>
+        <button type="button" class="sr-quick-time-btn" data-tp-offset="30">+30 min</button>
+        <button type="button" class="sr-quick-time-btn" data-tp-offset="40">+40 min</button>
+        <button type="button" class="sr-quick-time-btn" data-tp-offset="50">+50 min</button>
+        <button type="button" class="sr-quick-time-btn" id="tpClearBtn">Clear</button>
+        <button type="button" class="sr-quick-time-btn custom" id="tpOpenCustomBtn">⌨ Custom Time (Number Pad)</button>
+      </div>
+    </div>
+
+    <div id="tpCustomView" hidden>
+      <div class="sr-keypad-display" aria-label="Entered time">
+        <div class="sr-kdigit" id="kpD0">0</div>
+        <div class="sr-kdigit" id="kpD1">0</div>
+        <div class="sr-kcolon">:</div>
+        <div class="sr-kdigit" id="kpD2">0</div>
+        <div class="sr-kdigit" id="kpD3">0</div>
+      </div>
+      <div class="sr-time-hint" id="kpHint" style="text-align:center; margin-bottom:10px;">
+        Type digits — shifts right-to-left (1 → 00:01, 2 → 00:12)
+      </div>
+      <div class="sr-keypad-grid" id="tpKeypad">
+        <button type="button" class="sr-key-btn" data-kp="1">1</button>
+        <button type="button" class="sr-key-btn" data-kp="2">2</button>
+        <button type="button" class="sr-key-btn" data-kp="3">3</button>
+        <button type="button" class="sr-key-btn" data-kp="4">4</button>
+        <button type="button" class="sr-key-btn" data-kp="5">5</button>
+        <button type="button" class="sr-key-btn" data-kp="6">6</button>
+        <button type="button" class="sr-key-btn" data-kp="7">7</button>
+        <button type="button" class="sr-key-btn" data-kp="8">8</button>
+        <button type="button" class="sr-key-btn" data-kp="9">9</button>
+        <button type="button" class="sr-key-btn action" data-kp="clear">Clear</button>
+        <button type="button" class="sr-key-btn" data-kp="0">0</button>
+        <button type="button" class="sr-key-btn action" data-kp="back">⌫</button>
+      </div>
+      <div class="row" style="margin-top:12px; justify-content:space-between;">
+        <button type="button" class="sm" id="tpBackQuickBtn">← Quick Picks</button>
+        <button type="button" class="primary" id="tpConfirmCustomBtn" style="flex:1;">Set Time</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- =====================================================================
+       IN-APP REASON MODAL (Replaces ugly browser window.prompt()!)
+       ===================================================================== -->
+  <dialog id="reasonDialog" class="sr-modal" aria-labelledby="reasonTitle">
+    <form id="reasonForm">
+      <div class="sr-section-head" style="margin-bottom:8px;">
+        <h2 id="reasonTitle" style="margin:0; font-size:17px;">Reason</h2>
+        <button type="button" class="sm" id="reasonCloseBtn">Close</button>
+      </div>
+      <p class="muted" id="reasonDesc" style="margin:0 0 10px;"></p>
+      <div class="sr-reason-chips" id="reasonChips"></div>
+      <textarea id="reasonInput" rows="2" placeholder="Tap a reason above or type your own…" required style="margin-bottom:10px;"></textarea>
+      <div class="row" style="justify-content:flex-end;">
+        <button type="button" id="reasonCancelBtn">Keep It</button>
+        <button type="submit" class="danger" id="reasonConfirmBtn">Confirm</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- =====================================================================
+       FUTURE SCHEDULING SHEET (Separate Option — Not Cluttering Home!)
+       ===================================================================== -->
+  <dialog id="scheduleDialog" class="sr-modal" aria-labelledby="scheduleTitle" style="width:min(100% - 20px, 470px);">
+    <div class="sr-section-head" style="margin-bottom:10px;">
+      <h2 id="scheduleTitle" style="margin:0; font-size:17px;">📅 Schedule for Later</h2>
+      <button type="button" class="sm" id="closeScheduleBtn">Close</button>
+    </div>
+
+    <div class="sr-auth-tabs" style="margin-bottom:12px;">
+      <button type="button" class="sr-auth-tab active" data-sched-role="wish">Future Wish</button>
+      <button type="button" class="sr-auth-tab" data-sched-role="santa">Future Trip</button>
+    </div>
+
+    <form id="scheduleForm" style="display:flex; flex-direction:column; gap:10px;">
+      <div class="row">
+        <button type="button" class="sm primary" data-sched-day="today">Today</button>
+        <button type="button" class="sm" data-sched-day="tomorrow">Tomorrow</button>
+        <input type="date" id="schedDate" required style="flex:1;" />
+      </div>
+      <div>
+        <label for="schedSpot">Amrita Spot</label>
+        <select id="schedSpot"></select>
+      </div>
+      <div id="schedItemWrap">
+        <label for="schedItems">Items (comma-separated checklist)</label>
+        <input id="schedItems" placeholder="e.g. Filter Coffee, Paneer Sandwich" />
+      </div>
+      <div>
+        <label for="schedDest">Drop Point / Heading To</label>
+        <input id="schedDest" placeholder="e.g. Block A Gate" required />
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <div>
+          <label>From Time</label>
+          <button type="button" class="sr-time-trigger" data-pick-time="schedFrom">
+            <span id="schedFromVal">20:00</span><span>🕒</span>
+          </button>
+          <input type="hidden" id="schedFrom" value="20:00" />
+        </div>
+        <div>
+          <label>By Time</label>
+          <button type="button" class="sr-time-trigger" data-pick-time="schedTo">
+            <span id="schedToVal">20:30</span><span>🕒</span>
+          </button>
+          <input type="hidden" id="schedTo" value="20:30" />
+        </div>
+      </div>
+      <button type="submit" class="primary btn-lg">Save Schedule</button>
+    </form>
+
+    <div class="divider"></div>
+    <div class="sr-section-head" style="margin-bottom:6px;">
+      <span style="font-size:13px; font-weight:700;">Upcoming Scheduled</span>
+      <span class="muted" id="schedCount">0</span>
+    </div>
+    <div id="scheduledList" style="display:flex; flex-direction:column; gap:8px; max-height:190px; overflow-y:auto;"></div>
+  </dialog>
+
+  <!-- Mutual Cancellation Dialog -->
+  <dialog id="cancellationDialog" class="cancellation-dialog" aria-labelledby="cancellationTitle">
+    <form id="cancellationForm">
+      <h2 id="cancellationTitle"></h2>
+      <label id="cancellationLabel" for="cancellationInput"></label>
+      <textarea id="cancellationInput" rows="3"></textarea>
+      <p id="cancellationFeedback" class="muted" role="status"></p>
+      <div class="row">
+        <button type="submit" id="cancellationConfirm" class="warn"></button>
+        <button type="button" id="cancellationDismiss">Close</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- In-App Order Chat Drawer with 5 Common Starter Messages (Point 5) -->
+  <aside id="orderChat" class="chat-drawer" aria-labelledby="chatTitle" hidden>
+    <div class="chat-drawer-header">
+      <h2 id="chatTitle"></h2>
+      <button type="button" id="chatClose" class="sm">Close</button>
+    </div>
+    <div class="chat-content">
+      <p id="chatEmpty" class="muted">No messages yet.</p>
+      <ol id="chatHistory" class="chat-history" aria-label="Order messages" aria-live="polite"></ol>
+    </div>
+    <div>
+      <div class="sr-chat-starters" id="chatStarters" aria-label="Quick starting messages">
+        <button type="button" class="sr-starter-chip" data-starter="Hi! I'm at the counter now.">At counter</button>
+        <button type="button" class="sr-starter-chip" data-starter="Queue is long, please wait 5 min.">Queue delay +5m</button>
+        <button type="button" class="sr-starter-chip" data-starter="Item unavailable — any alternative?">Out of stock?</button>
+        <button type="button" class="sr-starter-chip" data-starter="On my way to your drop point!">On my way!</button>
+        <button type="button" class="sr-starter-chip" data-starter="Meet me near the main gate?">Meet at gate?</button>
+      </div>
+      <form id="chatForm" class="chat-form" style="border-top:none;">
+        <label for="chatInput">Message</label>
+        <div class="chat-compose">
+          <textarea id="chatInput" rows="2" placeholder="Tap a starter above or type…"></textarea>
+          <button type="submit" id="chatSend" class="primary">Send</button>
+        </div>
+        <p id="chatFeedback" class="muted" role="status"></p>
+      </form>
+    </div>
+  </aside>
+
+  <script src="/static/festive.js"></script>
   <script src="/static/app.js"></script>
   <script>
-    mountApiBackendBar("apiBackendBar");
-    async function tick() {
+    const SESSION_KEY = "santarelay_session_v1";
+    const SCHEDULES_KEY = "santarelay_schedules_v1";
+    const CHECKLIST_KEY = "santarelay_checked_items_v1";
+    const ACTIVE_STATUSES = new Set(["OPEN", "OFFERED", "ACCEPTED", "BILLED", "DELIVERING", "CANCEL_REQUESTED", "MANUAL_REVIEW"]);
+
+    /* ---- Point 4: Authentic Amrita Coimbatore (Ettimadai) Campus Spots & Valid Menus ---- */
+    const AMRITA_SPOTS = [
+      {
+        name: "Main Canteen",
+        short: "Main Canteen",
+        items: [
+          { name: "Masala Dosa", emoji: "🥞" },
+          { name: "Idli Sambar", emoji: "🍚" },
+          { name: "Veg Meals", emoji: "🍱" },
+          { name: "Fried Rice", emoji: "🍛" },
+          { name: "Veg Noodles", emoji: "🍜" },
+          { name: "Veg Puff", emoji: "🥐" },
+          { name: "Samosa", emoji: "🥟" },
+          { name: "Filter Coffee", emoji: "☕" },
+          { name: "Tea", emoji: "🫖" },
+          { name: "Fresh Juice", emoji: "🧃" },
+        ],
+      },
+      {
+        name: "IT Canteen (AB3)",
+        short: "IT Canteen",
+        items: [
+          { name: "Egg Puff", emoji: "🥐" },
+          { name: "Egg Noodles", emoji: "🍜" },
+          { name: "Omelette", emoji: "🍳" },
+          { name: "Parotta", emoji: "🫓" },
+          { name: "Fish Fry", emoji: "🐟" },
+          { name: "Veg Roll", emoji: "🌯" },
+          { name: "Cold Coffee", emoji: "🧋" },
+          { name: "Lime Soda", emoji: "🍋" },
+          { name: "Chai", emoji: "🫖" },
+        ],
+      },
+      {
+        name: "MBA Canteen",
+        short: "MBA Canteen",
+        items: [
+          { name: "Filter Coffee", emoji: "☕" },
+          { name: "Paneer Sandwich", emoji: "🥪" },
+          { name: "White Pasta", emoji: "🍝" },
+          { name: "Veg Burger", emoji: "🍔" },
+          { name: "Brownie", emoji: "🍰" },
+          { name: "Maggi", emoji: "🍜" },
+          { name: "Paneer Roll", emoji: "🌯" },
+          { name: "Milkshake", emoji: "🥤" },
+          { name: "Cutlet", emoji: "🍘" },
+        ],
+      },
+      {
+        name: "Night Canteen",
+        short: "Night Canteen",
+        items: [
+          { name: "Maggi", emoji: "🍜" },
+          { name: "Bread Omelette", emoji: "🍳" },
+          { name: "Egg Rice", emoji: "🍛" },
+          { name: "Bun Butter Jam", emoji: "🥯" },
+          { name: "Hot Coffee", emoji: "☕" },
+          { name: "Masala Chai", emoji: "🫖" },
+          { name: "Parotta", emoji: "🫓" },
+          { name: "Hot Milk", emoji: "🥛" },
+        ],
+      },
+      {
+        name: "Library Kiosk",
+        short: "Library Kiosk",
+        items: [
+          { name: "Veg Puff", emoji: "🥐" },
+          { name: "Samosa", emoji: "🥟" },
+          { name: "Biscuits", emoji: "🍪" },
+          { name: "Cold Drink", emoji: "🥤" },
+          { name: "Tea", emoji: "🫖" },
+          { name: "Filter Coffee", emoji: "☕" },
+          { name: "Chips", emoji: "🍟" },
+          { name: "Water Bottle", emoji: "💧" },
+        ],
+      },
+      {
+        name: "Campus Store",
+        short: "Store",
+        items: [
+          { name: "Chocolate Bar", emoji: "🍫" },
+          { name: "Cookies Pack", emoji: "🍪" },
+          { name: "Chips", emoji: "🍟" },
+          { name: "Water Bottle", emoji: "💧" },
+          { name: "Toothpaste", emoji: "🪥" },
+          { name: "Soap", emoji: "🧼" },
+          { name: "Hand Cream", emoji: "🧴" },
+          { name: "Gift Card", emoji: "🎁" },
+        ],
+      },
+      {
+        name: "Stationery",
+        short: "Stationery",
+        items: [
+          { name: "Notebook", emoji: "📓" },
+          { name: "Blue/Black Pens", emoji: "🖊️" },
+          { name: "Prepaid Printout", emoji: "🖨️" },
+          { name: "Sticky Notes", emoji: "📝" },
+          { name: "Highlighter", emoji: "🖍️" },
+          { name: "Record Sheet", emoji: "📄" },
+        ],
+      },
+      {
+        name: "Pharmacy",
+        short: "Pharmacy",
+        items: [
+          { name: "Pain Balm", emoji: "💊" },
+          { name: "Band-Aids", emoji: "🩹" },
+          { name: "ORS Packet", emoji: "💧" },
+          { name: "Throat Lozenge", emoji: "🍬" },
+          { name: "Tissue Pack", emoji: "🧻" },
+        ],
+      },
+    ];
+
+    const SHOP_SPOTS = AMRITA_SPOTS.map((s) => s.name);
+
+    let session = null;
+    let authTab = "login";
+    let appMode = "wish";
+    let activeTab = "home";
+    let pastFilter = "all";
+    let showAllSpots = false;
+    let wishBag = []; // [{ name, qty }]
+    let timingMode = "asap"; // "asap" | "interval"
+    let lastClockSyncMinute = null;
+    let schedRole = "wish";
+    let lastSourceData = null;
+    let lastReceiverData = null;
+    let defaultsSeeded = false;
+    let pollTimer = null;
+    let polling = false;
+    let seenOfferKeys = new Set();
+    let prevWishStatuses = new Map();
+
+    const cancellation = createMutualCancellation("appShell", () => session?.student_id || "", () => pollAll());
+    const chat = createOrderChat("appShell", () => session?.student_id || "", () => pollAll());
+
+    /* ---- Storage Helpers ---- */
+    function readJson(key, fallback) {
       try {
-        const d = await apiGet("/api/view/monitor");
-        document.getElementById("clockChip").textContent = d.now_hhmm;
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch {
+        return fallback;
+      }
+    }
+    function writeJson(key, val) {
+      try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
+    }
+    function loadSession() {
+      const parsed = readJson(SESSION_KEY, null);
+      return parsed && typeof parsed.student_id === "string" && parsed.student_id ? parsed : null;
+    }
+    function saveSession(account) {
+      session = {
+        student_id: account.student_id,
+        display_name: account.display_name || account.student_id,
+        is_guest: Boolean(account.is_guest),
+      };
+      writeJson(SESSION_KEY, session);
+    }
+    function clearSession() {
+      session = null;
+      defaultsSeeded = false;
+      lastSourceData = null;
+      lastReceiverData = null;
+      seenOfferKeys.clear();
+      prevWishStatuses.clear();
+      chat.reset();
+      cancellation.reset();
+      try { localStorage.removeItem(SESSION_KEY); } catch {}
+    }
+
+    function currentHHMM() {
+      const d = new Date();
+      return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    }
+    function currentMinutesNow() {
+      const d = new Date();
+      return d.getHours() * 60 + d.getMinutes();
+    }
+    function updateLiveClockUI() {
+      const hhmm = currentHHMM();
+      const el = document.getElementById("liveClockPill");
+      if (el) el.textContent = hhmm;
+      const asapEl = document.getElementById("asapNowText");
+      if (asapEl) asapEl.textContent = `${hhmm} → ~${addMinsHHMM(hhmm, 25)}`;
+    }
+    async function syncRealClockIfNeeded(force = false) {
+      const nowStr = currentHHMM();
+      if (!force && lastClockSyncMinute === nowStr) return;
+      lastClockSyncMinute = nowStr;
+      try {
+        await apiPost("/api/clock/sync", { time: nowStr });
       } catch {}
     }
-    tick();
-    setInterval(tick, 1500);
+    setInterval(updateLiveClockUI, 1000);
+    updateLiveClockUI();
+
+    function setTimingMode(mode) {
+      timingMode = mode === "interval" ? "interval" : "asap";
+      document.querySelectorAll("[data-timing-mode]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.timingMode === timingMode);
+      });
+      document.getElementById("asapPreviewBox").hidden = timingMode !== "asap";
+      document.getElementById("intervalPickerRow").hidden = timingMode !== "interval";
+      if (timingMode === "interval") {
+        const nowStr = currentHHMM();
+        if (!document.getElementById("wEarliest").value) setTimeField("wEarliest", nowStr);
+        if (!document.getElementById("wLatest").value) setTimeField("wLatest", addMinsHHMM(nowStr, 30));
+      }
+    }
+    document.querySelectorAll("[data-timing-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => setTimingMode(btn.dataset.timingMode));
+    });
+
+    function addMinsHHMM(hhmm, add) {
+      const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm || "");
+      const now = new Date();
+      const base = m ? Math.min(23 * 60 + 59, Number(m[1]) * 60 + Number(m[2])) : now.getHours() * 60 + now.getMinutes();
+      const t = Math.max(0, Math.min(23 * 60 + 59, base + add));
+      return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+    }
+
+    function setTimeField(inputId, val) {
+      const input = document.getElementById(inputId);
+      const label = document.getElementById(`${inputId}Val`);
+      if (input) input.value = val || "";
+      if (label) {
+        label.textContent = val || "Tap to pick time";
+        label.classList.toggle("placeholder", !val);
+      }
+    }
+
+    /* =====================================================================
+       TIME PICKER + SHIFT-REGISTER KEYPAD (Points 2, 3, 7)
+       ===================================================================== */
+    const timePickerDialog = document.getElementById("timePickerDialog");
+    let tpCallback = null;
+    let tpBuffer = ["0", "0", "0", "0"]; // shift register: [H1, H2, M1, M2]
+
+    function openTimePicker({ title = "Pick Time", allowClear = true, onSelect }) {
+      tpCallback = onSelect;
+      document.getElementById("timePickerTitle").textContent = title;
+      const base = currentHHMM();
+      document.getElementById("tpBaseLabel").textContent = `Now: ${base}`;
+      document.getElementById("tpClearBtn").hidden = !allowClear;
+      document.getElementById("tpQuickView").hidden = false;
+      document.getElementById("tpCustomView").hidden = true;
+      tpBuffer = ["0", "0", "0", "0"];
+      renderKeypad();
+      if (!timePickerDialog.open) timePickerDialog.showModal();
+    }
+
+    function renderKeypad() {
+      const anyNonZero = tpBuffer.some((d) => d !== "0");
+      for (let i = 0; i < 4; i += 1) {
+        const el = document.getElementById(`kpD${i}`);
+        el.textContent = tpBuffer[i];
+        el.classList.toggle("filled", anyNonZero);
+      }
+      const hh = Number(tpBuffer[0] + tpBuffer[1]);
+      const mm = Number(tpBuffer[2] + tpBuffer[3]);
+      const hint = document.getElementById("kpHint");
+      if (hh > 23 || mm > 59) {
+        hint.textContent = `Invalid time ${tpBuffer[0]}${tpBuffer[1]}:${tpBuffer[2]}${tpBuffer[3]} — use 00:00 to 23:59`;
+        hint.className = "sr-time-hint err";
+      } else {
+        hint.textContent = "Tap digits — shifts right-to-left (1 → 00:01, 2 → 00:12)";
+        hint.className = "sr-time-hint";
+      }
+    }
+
+    function pushKeypadDigit(d) {
+      // Shift left: [H1, H2, M1, M2] -> [H2, M1, M2, d]
+      tpBuffer = [tpBuffer[1], tpBuffer[2], tpBuffer[3], String(d)];
+      renderKeypad();
+    }
+    function popKeypadDigit() {
+      // Shift right: [H1, H2, M1, M2] -> ["0", H1, H2, M1]
+      tpBuffer = ["0", tpBuffer[0], tpBuffer[1], tpBuffer[2]];
+      renderKeypad();
+    }
+
+    function finishTimePick(val) {
+      const cb = tpCallback;
+      tpCallback = null;
+      if (timePickerDialog.open) timePickerDialog.close();
+      if (cb) cb(val);
+    }
+
+    document.getElementById("tpCloseBtn").addEventListener("click", () => { tpCallback = null; timePickerDialog.close(); });
+    document.getElementById("tpClearBtn").addEventListener("click", () => finishTimePick(""));
+    document.getElementById("tpOpenCustomBtn").addEventListener("click", () => {
+      document.getElementById("tpQuickView").hidden = true;
+      document.getElementById("tpCustomView").hidden = false;
+      tpBuffer = ["0", "0", "0", "0"];
+      renderKeypad();
+    });
+    document.getElementById("tpBackQuickBtn").addEventListener("click", () => {
+      document.getElementById("tpCustomView").hidden = true;
+      document.getElementById("tpQuickView").hidden = false;
+    });
+    document.getElementById("tpQuickGrid").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-tp-offset]");
+      if (!btn) return;
+      const offset = Number(btn.dataset.tpOffset);
+      const base = currentHHMM();
+      finishTimePick(addMinsHHMM(base, offset));
+    });
+    document.getElementById("tpKeypad").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-kp]");
+      if (!btn) return;
+      const key = btn.dataset.kp;
+      if (key === "clear") { tpBuffer = ["0", "0", "0", "0"]; renderKeypad(); }
+      else if (key === "back") popKeypadDigit();
+      else pushKeypadDigit(key);
+    });
+    document.getElementById("tpConfirmCustomBtn").addEventListener("click", () => {
+      const hh = Number(tpBuffer[0] + tpBuffer[1]);
+      const mm = Number(tpBuffer[2] + tpBuffer[3]);
+      if (hh > 23 || mm > 59) {
+        showToast("Please enter a valid 24-hour time (00:00–23:59).", true);
+        return;
+      }
+      finishTimePick(`${tpBuffer[0]}${tpBuffer[1]}:${tpBuffer[2]}${tpBuffer[3]}`);
+    });
+    timePickerDialog.addEventListener("keydown", (e) => {
+      if (document.getElementById("tpCustomView").hidden) return;
+      if (/^[0-9]$/.test(e.key)) { e.preventDefault(); pushKeypadDigit(e.key); }
+      else if (e.key === "Backspace") { e.preventDefault(); popKeypadDigit(); }
+      else if (e.key === "Enter") { e.preventDefault(); document.getElementById("tpConfirmCustomBtn").click(); }
+    });
+
+    // Wire static time trigger buttons
+    document.querySelectorAll("[data-pick-time]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.pickTime;
+        const titles = {
+          wEarliest: "Earliest Delivery Time",
+          wLatest: "Latest Delivery Time",
+          sLeave: "Leaving Around",
+          schedFrom: "Schedule From Time",
+          schedTo: "Schedule By Time",
+        };
+        openTimePicker({
+          title: titles[id] || "Pick Time",
+          allowClear: id === "sLeave",
+          onSelect: (val) => setTimeField(id, val),
+        });
+      });
+    });
+
+    /* =====================================================================
+       IN-APP REASON MODAL (Fixes ugly browser window.prompt screenshot!)
+       ===================================================================== */
+    const reasonDialog = document.getElementById("reasonDialog");
+    let reasonCallback = null;
+
+    function openReasonSheet({ title, description, chips = [], confirmLabel = "Confirm", onConfirm }) {
+      reasonCallback = onConfirm;
+      document.getElementById("reasonTitle").textContent = title;
+      document.getElementById("reasonDesc").textContent = description || "";
+      document.getElementById("reasonConfirmBtn").textContent = confirmLabel;
+      const input = document.getElementById("reasonInput");
+      input.value = "";
+      const box = document.getElementById("reasonChips");
+      box.innerHTML = chips.map((c) => `<button type="button" class="sr-reason-chip" data-rchip="${esc(c)}">${esc(c)}</button>`).join("");
+      box.querySelectorAll("[data-rchip]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          input.value = btn.dataset.rchip;
+          box.querySelectorAll("[data-rchip]").forEach((b) => b.classList.toggle("active", b === btn));
+        });
+      });
+      if (!reasonDialog.open) reasonDialog.showModal();
+    }
+    document.getElementById("reasonCloseBtn").addEventListener("click", () => { reasonCallback = null; reasonDialog.close(); });
+    document.getElementById("reasonCancelBtn").addEventListener("click", () => { reasonCallback = null; reasonDialog.close(); });
+    document.getElementById("reasonForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = document.getElementById("reasonInput").value.trim();
+      if (!text) return;
+      const cb = reasonCallback;
+      reasonCallback = null;
+      reasonDialog.close();
+      if (cb) await cb(text);
+    });
+
+    /* =====================================================================
+       5 CHAT STARTER MESSAGES (Point 5)
+       ===================================================================== */
+    document.getElementById("chatStarters").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-starter]");
+      if (!btn) return;
+      const input = document.getElementById("chatInput");
+      input.value = btn.dataset.starter;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.focus();
+    });
+
+    /* =====================================================================
+       MULTI-ITEM CHECKLIST & AMRITA SPOTS (Points 1 & 4)
+       ===================================================================== */
+    function renderShopChips(containerId, inputId, onChange) {
+      const box = document.getElementById(containerId);
+      const input = document.getElementById(inputId);
+      box.innerHTML = AMRITA_SPOTS.map((spot) =>
+        `<button type="button" class="sr-spot-chip${input.value.trim().toLowerCase() === spot.name.toLowerCase() ? " active" : ""}" data-spot="${esc(spot.name)}">${esc(spot.short)}</button>`
+      ).join("");
+      box.querySelectorAll("[data-spot]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          input.value = btn.dataset.spot;
+          renderShopChips(containerId, inputId, onChange);
+          if (onChange) onChange(btn.dataset.spot);
+        });
+      });
+    }
+
+    function addToWishBag(itemName) {
+      const clean = String(itemName || "").trim();
+      if (!clean) return;
+      const found = wishBag.find((it) => it.name.toLowerCase() === clean.toLowerCase());
+      if (found) found.qty += 1;
+      else wishBag.push({ name: clean, qty: 1 });
+      renderWishBag();
+      renderCatalog();
+    }
+
+    function renderWishBag() {
+      const totalItems = wishBag.reduce((acc, it) => acc + it.qty, 0);
+      document.getElementById("wishBagCount").textContent = `Wish Checklist · ${totalItems} ${totalItems === 1 ? "item" : "items"}`;
+      document.getElementById("btnClearBag").hidden = wishBag.length === 0;
+      const list = document.getElementById("wishBagList");
+      if (!wishBag.length) {
+        list.innerHTML = `<span class="muted">Tap items above to build a multi-item checklist!</span>`;
+        return;
+      }
+      list.innerHTML = wishBag.map((it, idx) => `
+        <div class="sr-bag-row">
+          <div class="sr-bag-row-left">
+            <span style="color:var(--pine); font-weight:800;">✓</span>
+            <strong style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(it.name)}</strong>
+          </div>
+          <div class="sr-bag-qty">
+            <button type="button" class="sr-qty-btn" data-qty-dec="${idx}">−</button>
+            <span class="mono" style="min-width:18px; text-align:center; font-weight:700;">${it.qty}</span>
+            <button type="button" class="sr-qty-btn" data-qty-inc="${idx}">+</button>
+            <button type="button" class="sr-bag-remove" data-qty-del="${idx}" aria-label="Remove ${esc(it.name)}">×</button>
+          </div>
+        </div>
+      `).join("");
+      list.querySelectorAll("[data-qty-dec]").forEach((b) => {
+        b.addEventListener("click", () => {
+          const i = Number(b.dataset.qtyDec);
+          if (wishBag[i].qty > 1) wishBag[i].qty -= 1;
+          else wishBag.splice(i, 1);
+          renderWishBag();
+          renderCatalog();
+        });
+      });
+      list.querySelectorAll("[data-qty-inc]").forEach((b) => {
+        b.addEventListener("click", () => {
+          wishBag[Number(b.dataset.qtyInc)].qty += 1;
+          renderWishBag();
+          renderCatalog();
+        });
+      });
+      list.querySelectorAll("[data-qty-del]").forEach((b) => {
+        b.addEventListener("click", () => {
+          wishBag.splice(Number(b.dataset.qtyDel), 1);
+          renderWishBag();
+          renderCatalog();
+        });
+      });
+    }
+
+    function renderCatalog() {
+      const spotName = document.getElementById("wShop").value.trim();
+      const matchedSpot = AMRITA_SPOTS.find((s) => s.name.toLowerCase() === spotName.toLowerCase());
+      const label = document.getElementById("catalogSpotLabel");
+      const toggleBtn = document.getElementById("toggleAllMenuBtn");
+      let items = [];
+      if (!showAllSpots && matchedSpot) {
+        label.textContent = `${matchedSpot.name} menu (${matchedSpot.items.length} items)`;
+        toggleBtn.textContent = "Show all spots";
+        items = matchedSpot.items.map((it) => ({ ...it, spot: matchedSpot.name }));
+      } else {
+        label.textContent = showAllSpots ? "All Amrita campus items" : "Campus menu items";
+        toggleBtn.textContent = matchedSpot ? `Only ${matchedSpot.short}` : "All spots";
+        items = AMRITA_SPOTS.flatMap((s) => s.items.map((it) => ({ ...it, spot: s.short })));
+      }
+      const gridEl = document.getElementById("catalogItems");
+      gridEl.innerHTML = items.map((it) => {
+        const inBag = wishBag.find((b) => b.name.toLowerCase() === it.name.toLowerCase());
+        return `
+          <button type="button" class="sr-catalog-card${inBag ? " selected" : ""}" data-add-item="${esc(it.name)}" data-add-spot="${esc(it.spot)}">
+            ${inBag ? `<span class="sr-catalog-check">✓ ${inBag.qty}</span>` : ""}
+            <span class="sr-catalog-emoji" aria-hidden="true">${it.emoji}</span>
+            <span class="sr-catalog-name">${esc(it.name)}</span>
+            ${showAllSpots || !matchedSpot ? `<span class="sr-catalog-tag">${esc(it.spot)}</span>` : ""}
+          </button>
+        `;
+      }).join("");
+      gridEl.querySelectorAll("[data-add-item]").forEach((card) => {
+        card.addEventListener("click", () => addToWishBag(card.dataset.addItem));
+      });
+    }
+
+    document.getElementById("toggleAllMenuBtn").addEventListener("click", () => {
+      showAllSpots = !showAllSpots;
+      renderCatalog();
+    });
+    document.getElementById("btnClearBag").addEventListener("click", () => {
+      wishBag = [];
+      renderWishBag();
+      renderCatalog();
+    });
+    document.getElementById("btnAddCustomItem").addEventListener("click", () => {
+      const input = document.getElementById("wCustomItem");
+      if (input.value.trim()) {
+        addToWishBag(input.value.trim());
+        input.value = "";
+      }
+    });
+    document.getElementById("wCustomItem").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        document.getElementById("btnAddCustomItem").click();
+      }
+    });
+    document.getElementById("wShop").addEventListener("input", () => {
+      renderShopChips("wishShopChips", "wShop", () => { showAllSpots = false; renderCatalog(); });
+      renderCatalog();
+    });
+
+    function parseOrderChecklist(foodText) {
+      return String(foodText || "").split(/\s*,\s*/).map((s) => s.trim()).filter(Boolean);
+    }
+    function renderInteractiveChecklist(orderId, foodText, editable = false) {
+      const parts = parseOrderChecklist(foodText);
+      if (parts.length <= 1) return "";
+      const checkedMap = readJson(CHECKLIST_KEY, {});
+      const doneList = Array.isArray(checkedMap[orderId]) ? checkedMap[orderId] : [];
+      return `
+        <ul class="sr-order-checklist" data-checklist-order="${esc(orderId)}">
+          ${parts.map((part, idx) => {
+            const isChecked = doneList.includes(idx);
+            return `<li><label class="${isChecked ? "checked" : ""}">
+              <input type="checkbox" data-cl-order="${esc(orderId)}" data-cl-idx="${idx}" ${isChecked ? "checked" : ""} ${editable ? "" : "disabled"} />
+              <span>${esc(part)}</span>
+            </label></li>`;
+          }).join("")}
+        </ul>
+      `;
+    }
+
+    /* =====================================================================
+       FUTURE SCHEDULING SHEET (Point 6)
+       ===================================================================== */
+    const scheduleDialog = document.getElementById("scheduleDialog");
+    function isoDateOffset(days) {
+      const d = new Date();
+      d.setDate(d.getDate() + days);
+      return d.toISOString().slice(0, 10);
+    }
+    function populateSchedSpots() {
+      document.getElementById("schedSpot").innerHTML = AMRITA_SPOTS.map((s) => `<option value="${esc(s.name)}">${esc(s.name)}</option>`).join("");
+    }
+    function syncSchedRoleUI() {
+      document.querySelectorAll("[data-sched-role]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.schedRole === schedRole);
+      });
+      document.getElementById("schedItemWrap").hidden = schedRole !== "wish";
+    }
+    function renderScheduledList() {
+      const items = readJson(SCHEDULES_KEY, []);
+      document.getElementById("schedCount").textContent = String(items.length);
+      const box = document.getElementById("scheduledList");
+      if (!items.length) {
+        box.innerHTML = `<div class="muted" style="text-align:center; padding:8px;">No scheduled wishes or trips yet.</div>`;
+        return;
+      }
+      box.innerHTML = items.map((s) => `
+        <div class="sr-sched-item">
+          <div class="row" style="justify-content:space-between;">
+            <strong>${s.role === "wish" ? "🎁 Wish" : "🎅 Trip"} · ${esc(s.date)}</strong>
+            <span class="badge">${esc(s.from)}–${esc(s.to)}</span>
+          </div>
+          <div class="muted">${esc(s.spot)} → <strong>${esc(s.dest)}</strong>${s.items ? ` · ${esc(s.items)}` : ""}</div>
+          <div class="row" style="justify-content:flex-end;">
+            <button type="button" class="sm success" data-sched-post="${esc(s.id)}">Post Now</button>
+            <button type="button" class="sm danger" data-sched-del="${esc(s.id)}">Remove</button>
+          </div>
+        </div>
+      `).join("");
+      box.querySelectorAll("[data-sched-del]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const next = readJson(SCHEDULES_KEY, []).filter((x) => x.id !== btn.dataset.schedDel);
+          writeJson(SCHEDULES_KEY, next);
+          renderScheduledList();
+        });
+      });
+      box.querySelectorAll("[data-sched-post]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const item = readJson(SCHEDULES_KEY, []).find((x) => x.id === btn.dataset.schedPost);
+          if (!item || !session) return;
+          const me = lastReceiverData?.me || lastSourceData?.me;
+          const phone = (me?.contact_number || "").trim();
+          if (!phone) { scheduleDialog.close(); openProfileModal(); showToast("Add phone in Profile first.", true); return; }
+          try {
+            if (item.role === "wish") {
+              await apiPost("/api/orders", {
+                receiver_id: session.student_id,
+                food: item.items || "Scheduled Wish",
+                canteen: item.spot,
+                location: item.dest,
+                earliest_delivery: item.from,
+                latest_delivery: item.to,
+                contact_number: phone,
+              });
+              showToast("Scheduled wish posted live!");
+            } else {
+              await apiPost("/api/source/status", {
+                student_id: session.student_id,
+                active: true,
+                canteen: item.spot,
+                destination: item.dest,
+                approx_leave_time: item.from,
+                contact_number: phone,
+                capacity: 1,
+              });
+              showToast("Scheduled Santa trip is now active!");
+            }
+            writeJson(SCHEDULES_KEY, readJson(SCHEDULES_KEY, []).filter((x) => x.id !== item.id));
+            renderScheduledList();
+            scheduleDialog.close();
+            pollAll();
+          } catch (err) { showToast(err.message, true); }
+        });
+      });
+    }
+    populateSchedSpots();
+    document.querySelectorAll("[data-open-schedule]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        schedRole = btn.dataset.openSchedule === "santa" ? "santa" : "wish";
+        syncSchedRoleUI();
+        document.getElementById("schedDate").value = isoDateOffset(1);
+        const me = lastReceiverData?.me || lastSourceData?.me;
+        if (me?.default_address) document.getElementById("schedDest").value = me.default_address;
+        renderScheduledList();
+        scheduleDialog.showModal();
+      });
+    });
+    document.querySelectorAll("[data-sched-role]").forEach((btn) => {
+      btn.addEventListener("click", () => { schedRole = btn.dataset.schedRole; syncSchedRoleUI(); });
+    });
+    document.querySelectorAll("[data-sched-day]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.getElementById("schedDate").value = isoDateOffset(btn.dataset.schedDay === "tomorrow" ? 1 : 0);
+      });
+    });
+    document.getElementById("closeScheduleBtn").addEventListener("click", () => scheduleDialog.close());
+    document.getElementById("scheduleForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const entry = {
+        id: `SCH_${Date.now()}`,
+        role: schedRole,
+        date: document.getElementById("schedDate").value,
+        spot: document.getElementById("schedSpot").value,
+        items: document.getElementById("schedItems").value.trim(),
+        dest: document.getElementById("schedDest").value.trim(),
+        from: document.getElementById("schedFrom").value || "20:00",
+        to: document.getElementById("schedTo").value || "20:30",
+      };
+      const all = readJson(SCHEDULES_KEY, []);
+      all.unshift(entry);
+      writeJson(SCHEDULES_KEY, all);
+      document.getElementById("schedItems").value = "";
+      renderScheduledList();
+      showToast(`Scheduled for ${entry.date} (${entry.from}–${entry.to}).`);
+    });
+
+    /* =====================================================================
+       AUTH, NAVIGATION, PROFILE
+       ===================================================================== */
+    function showAuthOrApp() {
+      const authEl = document.getElementById("authScreen");
+      const shellEl = document.getElementById("appShell");
+      if (session) {
+        authEl.hidden = true;
+        shellEl.hidden = false;
+        pollAll();
+        if (!pollTimer) pollTimer = setInterval(() => { if (!polling) pollAll(); }, 1800);
+      } else {
+        authEl.hidden = false;
+        shellEl.hidden = true;
+        if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      }
+    }
+
+    document.querySelectorAll("[data-auth-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        authTab = btn.dataset.authTab;
+        document.querySelectorAll("[data-auth-tab]").forEach((b) => {
+          const active = b.dataset.authTab === authTab;
+          b.classList.toggle("active", active);
+          b.setAttribute("aria-selected", active ? "true" : "false");
+        });
+        document.getElementById("authSubmitBtn").textContent = authTab === "register" ? "Create Account & Enter" : "Sign In";
+      });
+    });
+
+    document.getElementById("authForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const username = document.getElementById("authUsername").value.trim();
+      const password = document.getElementById("authPassword").value;
+      const submitBtn = document.getElementById("authSubmitBtn");
+      submitBtn.disabled = true;
+      try {
+        const res = await apiPost("/api/auth/login", { username, password, mode: authTab, display_name: username });
+        saveSession(res.account);
+        document.getElementById("authPassword").value = "";
+        showToast(`Welcome, ${res.account.display_name}!`);
+        if (typeof playSantaChime === "function") playSantaChime("near");
+        showAuthOrApp();
+      } catch (err) { showToast(err.message, true); }
+      finally { submitBtn.disabled = false; }
+    });
+
+    document.getElementById("guestForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const res = await apiPost("/api/auth/guest", { name: document.getElementById("guestName").value.trim() });
+        saveSession(res.account);
+        showToast(`Welcome, ${res.account.display_name}!`);
+        if (typeof playSantaChime === "function") playSantaChime("near");
+        showAuthOrApp();
+      } catch (err) { showToast(err.message, true); }
+    });
+
+    function setMode(mode) {
+      appMode = mode === "santa" ? "santa" : "wish";
+      document.getElementById("modeWishBtn").className = `sr-mode-btn${appMode === "wish" ? " active" : ""}`;
+      document.getElementById("modeSantaBtn").className = `sr-mode-btn${appMode === "santa" ? " active santa" : ""}`;
+      document.getElementById("wishModeView").hidden = appMode !== "wish";
+      document.getElementById("santaModeView").hidden = appMode !== "santa";
+      setNavTab("home");
+    }
+    document.getElementById("modeWishBtn").addEventListener("click", () => setMode("wish"));
+    document.getElementById("modeSantaBtn").addEventListener("click", () => setMode("santa"));
+
+    function setNavTab(tab) {
+      if (tab === "profile") { openProfileModal(); return; }
+      activeTab = tab === "past" ? "past" : "home";
+      document.getElementById("tabHome").hidden = activeTab !== "home";
+      document.getElementById("tabPast").hidden = activeTab !== "past";
+      document.querySelectorAll("[data-nav-tab]").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.navTab === activeTab);
+      });
+    }
+    document.querySelectorAll("[data-nav-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => setNavTab(btn.dataset.navTab));
+    });
+
+    document.querySelectorAll("[data-past-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        pastFilter = btn.dataset.pastFilter;
+        document.querySelectorAll("[data-past-filter]").forEach((b) => {
+          b.classList.toggle("active", b.dataset.pastFilter === pastFilter);
+        });
+        renderPastActivity();
+      });
+    });
+
+    const profileDialog = document.getElementById("profileDialog");
+    function openProfileModal() {
+      const me = lastReceiverData?.me || lastSourceData?.me;
+      if (me) {
+        document.getElementById("profileAvatarBig").textContent = String(me.display_name || me.student_id || "?").slice(0, 1).toUpperCase();
+        document.getElementById("profileModalTitle").textContent = me.display_name || me.student_id;
+        document.getElementById("profileHandle").textContent = me.is_guest ? `Guest · @${me.student_id}` : `@${me.student_id}`;
+        document.getElementById("statRating").textContent = `★ ${Number(me.avg_rating ?? 5).toFixed(1)}`;
+        document.getElementById("statHonor").textContent = `${me.honor_score ?? 100}%`;
+        document.getElementById("statCredits").textContent = `${me.points_balance ?? 0} pts`;
+        document.getElementById("profDisplayName").value = me.display_name || "";
+        document.getElementById("profPhone").value = me.contact_number || "";
+        document.getElementById("profAddress").value = me.default_address || "";
+      }
+      if (!profileDialog.open) profileDialog.showModal();
+    }
+    document.getElementById("openProfileBtn").addEventListener("click", openProfileModal);
+    document.getElementById("btnPromptProfile").addEventListener("click", openProfileModal);
+    document.getElementById("closeProfileBtn").addEventListener("click", () => profileDialog.close());
+
+    document.getElementById("profileForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!session) return;
+      try {
+        const res = await apiPost("/api/profile/update", {
+          student_id: session.student_id,
+          display_name: document.getElementById("profDisplayName").value.trim(),
+          contact_number: document.getElementById("profPhone").value.trim(),
+          default_address: document.getElementById("profAddress").value.trim(),
+        });
+        saveSession(res.account);
+        if (res.account.default_address) {
+          document.getElementById("wLocation").value = res.account.default_address;
+          document.getElementById("sHeading").value = res.account.default_address;
+        }
+        profileDialog.close();
+        showToast("Profile saved!");
+        pollAll();
+      } catch (err) { showToast(err.message, true); }
+    });
+
+    document.getElementById("signOutBtn").addEventListener("click", () => {
+      profileDialog.close();
+      clearSession();
+      showToast("Signed out.");
+      showAuthOrApp();
+    });
+
+    /* =====================================================================
+       RENDERING CARDS & ACTIONS
+       ===================================================================== */
+    function friendlyStatus(status) {
+      return ({
+        OPEN: "Waiting for Santa",
+        OFFERED: "Offer sent",
+        ACCEPTED: "Santa matched",
+        BILLED: "Bought at counter",
+        DELIVERING: "On the way!",
+        CANCEL_REQUESTED: "Cancel requested",
+        MANUAL_REVIEW: "Under review",
+        DELIVERED: "Fulfilled",
+        CANCELLED: "Cancelled",
+        CANCELLED_MUTUAL: "Cancelled",
+        EXPIRED: "Expired",
+      })[status] || status;
+    }
+
+    function renderWishActiveCard(o) {
+      const foodArt = typeof santaFoodIcon === "function" ? santaFoodIcon(o.food) : "";
+      const routeGraphic = typeof santaRouteGraphic === "function" ? santaRouteGraphic(o) : "";
+      const otpMarkup = o.otp && typeof santaOtpTiles === "function" ? santaOtpTiles(o.otp, o.carrier_display_name || o.carrier_id) : "";
+      const partnerName = o.carrier_display_name || o.carrier_id || "";
+      const checklistHtml = renderInteractiveChecklist(o.order_id, o.food, false);
+      const delayBanner = o.kitchen_delay_note
+        ? `<div class="delay-note">⏱ Delayed until <strong>${esc(o.kitchen_delayed_until_hhmm)}</strong>: ${esc(o.kitchen_delay_note)}</div>`
+        : "";
+
+      let body = "";
+      if (o.status === "OPEN" || o.status === "OFFERED") {
+        const activeSantas = (lastReceiverData?.active_sources || []).length;
+        const deadlineMin = Number.isInteger(o.unaccepted_deadline)
+          ? o.unaccepted_deadline
+          : (Number.isInteger(o.created_at) ? o.created_at + 5 : null);
+        const nowMin = currentMinutesNow();
+        const minsLeft = deadlineMin !== null ? Math.max(0, deadlineMin - nowMin) : null;
+        const expireNote = minsLeft !== null
+          ? (minsLeft === 0 ? "Expiring now…" : `Expires in ~${minsLeft}m`)
+          : "";
+        const bannerCls = activeSantas === 0 ? "sr-expire-banner no-santa" : "sr-expire-banner";
+        const bannerMsg = activeSantas === 0
+          ? "No active Santa online right now"
+          : (o.status === "OFFERED" ? "Waiting for a Santa to respond…" : `${activeSantas} Santa${activeSantas === 1 ? "" : "s"} active — waiting for accept`);
+        body = `
+          <div class="${bannerCls}">
+            <span>${bannerMsg}</span>
+            ${expireNote ? `<span class="sr-expire-timer">${esc(expireNote)}</span>` : ""}
+          </div>
+          <div class="row" style="justify-content:flex-end;">
+            ${o.can_cancel !== false ? `<button type="button" class="danger sm" data-wish-cancel="${esc(o.order_id)}">Cancel</button>` : ""}
+          </div>
+        `;
+      } else if (o.status === "ACCEPTED") {
+        body = `
+          <div class="santa-status-strip">
+            <span>🎁 <strong>${esc(partnerName)}</strong> accepted your wish!</span>
+            <span class="mono" style="font-size:12px;">${esc(o.carrier_contact || "")}</span>
+          </div>
+          <div class="row" style="justify-content:space-between; align-items:flex-end;">
+            ${otpMarkup}
+            ${o.can_cancel !== false ? `<button type="button" class="danger sm" data-wish-cancel="${esc(o.order_id)}">Cancel</button>` : ""}
+          </div>
+        `;
+      } else if (["BILLED", "DELIVERING", "CANCEL_REQUESTED"].includes(o.status)) {
+        body = `
+          <div class="lock-note">
+            🔒 Bought${o.bill_ref ? ` (${esc(o.bill_ref)})` : ""} · ETA <strong>${esc(o.expected_delivery_time_hhmm || "Soon")}</strong> · <strong>${esc(partnerName)}</strong> <span class="mono">${esc(o.carrier_contact || "")}</span>
+          </div>
+          <div class="row" style="justify-content:space-between; align-items:flex-end;">
+            ${otpMarkup}
+            ${cancellation.render(o.order_id)}
+          </div>
+        `;
+      } else if (o.status === "MANUAL_REVIEW") {
+        body = `<div class="delay-note">⚠️ Under review: ${esc(o.review_reason)}</div>`;
+      }
+
+      return `
+        <article class="wish-card">
+          <div class="wish-card-head">
+            <div class="wish-card-left">
+              ${foodArt ? `<div class="food-art-box">${foodArt}</div>` : ""}
+              <div>
+                <h3 class="wish-title">${esc(o.food)}</h3>
+                <div class="wish-meta">${esc(o.canteen)} → <strong>${esc(o.location)}</strong></div>
+              </div>
+            </div>
+            <span class="badge badge-${esc(String(o.status).toLowerCase())}">${esc(friendlyStatus(o.status))}</span>
+          </div>
+          ${checklistHtml}
+          ${routeGraphic}
+          ${delayBanner}
+          ${body}
+          ${chat.renderButton(o.order_id)}
+        </article>
+      `;
+    }
+
+    function renderSantaDeliveryCard(o) {
+      const foodArt = typeof santaFoodIcon === "function" ? santaFoodIcon(o.food) : "";
+      const wisherName = o.receiver_display_name || o.receiver_id;
+      const checklistHtml = renderInteractiveChecklist(o.order_id, o.food, true);
+      let controls = "";
+      if (o.status === "ACCEPTED") {
+        controls = `
+          <div class="divider"></div>
+          <div class="muted">${o.expected_bill_time_hhmm
+            ? `Expected buy time: <strong>${esc(o.expected_bill_time_hhmm)}</strong>`
+            : `Skip buy time with <strong>Quick Mark Billed</strong>, or pick an ETA before <strong>${esc(o.buffer_deadline_hhmm)}</strong>`}</div>
+          <div class="row">
+            <button type="button" class="sr-quick-bill-btn sm" data-quick-bill="${esc(o.order_id)}">⚡ Quick Mark Billed</button>
+            <button type="button" class="sm" data-exp-bill-pick="${esc(o.order_id)}">🕒 Expected Buy Time</button>
+            <button type="button" class="warn sm" data-bill-pick="${esc(o.order_id)}">🧾 Mark Bought (+ETA)</button>
+            <button type="button" class="danger sm" data-withdraw="${esc(o.order_id)}">Withdraw</button>
+          </div>
+        `;
+      } else if (["BILLED", "DELIVERING", "CANCEL_REQUESTED"].includes(o.status)) {
+        const canDeliver = o.status === "BILLED" || (o.status === "CANCEL_REQUESTED" && o.cancel_pre_state === "BILLED");
+        controls = `
+          <div class="divider"></div>
+          <div class="lock-note">
+            🔒 Bought · ETA <strong>${esc(o.expected_delivery_time_hhmm || "—")}</strong>
+          </div>
+          <div class="row">
+            ${canDeliver ? `<button type="button" class="primary sm" data-delivering="${esc(o.order_id)}">On My Way</button>` : ""}
+            <input data-otp-input="${esc(o.order_id)}" placeholder="4-digit code" maxlength="4" style="width:130px;" />
+            <button type="button" class="success sm" data-verify-otp="${esc(o.order_id)}">Complete Handoff</button>
+            ${cancellation.render(o.order_id)}
+            <button type="button" class="ghost sm" data-report-issue="${esc(o.order_id)}">Report Issue</button>
+          </div>
+        `;
+      } else if (o.status === "MANUAL_REVIEW") {
+        controls = `<div class="delay-note">⚠️ Under review: ${esc(o.review_reason)}</div>`;
+      }
+
+      return `
+        <article class="wish-card">
+          <div class="wish-card-head">
+            <div class="wish-card-left">
+              ${foodArt ? `<div class="food-art-box">${foodArt}</div>` : ""}
+              <div>
+                <h3 class="wish-title">${esc(o.food)}</h3>
+                <div class="wish-meta">
+                  For <strong>${esc(wisherName)}</strong> · ${esc(o.canteen)} → <strong>${esc(o.location)}</strong>
+                </div>
+                ${o.receiver_contact ? `<div class="muted mono" style="margin-top:2px;">📞 ${esc(o.receiver_contact)}</div>` : ""}
+              </div>
+            </div>
+            <span class="badge badge-${esc(String(o.status).toLowerCase())}">${esc(friendlyStatus(o.status))}</span>
+          </div>
+          ${checklistHtml}
+          ${controls}
+          ${chat.renderButton(o.order_id)}
+        </article>
+      `;
+    }
+
+    function wireChecklistBoxes(container) {
+      container.querySelectorAll("[data-cl-order]").forEach((cb) => {
+        cb.addEventListener("change", () => {
+          const oid = cb.dataset.clOrder;
+          const idx = Number(cb.dataset.clIdx);
+          const map = readJson(CHECKLIST_KEY, {});
+          const arr = Array.isArray(map[oid]) ? map[oid] : [];
+          if (cb.checked && !arr.includes(idx)) arr.push(idx);
+          if (!cb.checked) map[oid] = arr.filter((x) => x !== idx);
+          else map[oid] = arr;
+          writeJson(CHECKLIST_KEY, map);
+          cb.closest("label")?.classList.toggle("checked", cb.checked);
+        });
+      });
+    }
+
+    function wireWishActions(container) {
+      container.querySelectorAll("[data-wish-cancel]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const oid = btn.dataset.wishCancel;
+          openReasonSheet({
+            title: "Cancel your wish",
+            description: "Pick or type a quick reason so Santas know what changed.",
+            chips: ["Changed plans", "Ordered by mistake", "Taking too long", "Got it myself", "Going out"],
+            confirmLabel: "Cancel Wish",
+            onConfirm: async (reason) => {
+              try {
+                await apiPost("/api/orders/cancel", { receiver_id: session.student_id, order_id: oid, reason });
+                showToast("Wish cancelled.");
+                pollAll();
+              } catch (err) { showToast(err.message, true); }
+            },
+          });
+        });
+      });
+    }
+
+    function wireSantaActions(container) {
+      wireChecklistBoxes(container);
+      container.querySelectorAll("[data-accept-wish]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          try {
+            await apiPost("/api/orders/accept", { student_id: session.student_id, order_id: btn.dataset.acceptWish });
+            showToast("Wish accepted! Check My Active Delivery below.");
+            if (typeof playSantaChime === "function") playSantaChime("confirm");
+            pollAll();
+          } catch (err) { showToast(err.message, true); }
+        });
+      });
+      container.querySelectorAll("[data-quick-bill]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const oid = btn.dataset.quickBill;
+          const quickEta = addMinsHHMM(currentHHMM(), 10);
+          btn.disabled = true;
+          try {
+            await syncRealClockIfNeeded(true);
+            await apiPost("/api/orders/bill", {
+              student_id: session.student_id,
+              order_id: oid,
+              expected_delivery_time: quickEta,
+              bill_ref: "QUICK",
+            });
+            showToast(`Quick billed! Free & heading out (ETA ~${quickEta}).`);
+            if (typeof playSantaChime === "function") playSantaChime("confirm");
+            pollAll();
+          } catch (err) {
+            showToast(err.message, true);
+            btn.disabled = false;
+          }
+        });
+      });
+      container.querySelectorAll("[data-exp-bill-pick]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const oid = btn.dataset.expBillPick;
+          openTimePicker({
+            title: "Expected Buy Time",
+            allowClear: false,
+            onSelect: async (val) => {
+              if (!val) return;
+              try {
+                await apiPost("/api/orders/expected-bill", { student_id: session.student_id, order_id: oid, expected_bill_time: val });
+                showToast(`Expected buy time set to ${val}.`);
+                pollAll();
+              } catch (err) { showToast(err.message, true); }
+            },
+          });
+        });
+      });
+      container.querySelectorAll("[data-bill-pick]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const oid = btn.dataset.billPick;
+          openTimePicker({
+            title: "Mark Bought · Delivery ETA",
+            allowClear: false,
+            onSelect: async (eta) => {
+              if (!eta) return;
+              try {
+                await apiPost("/api/orders/bill", { student_id: session.student_id, order_id: oid, expected_delivery_time: eta, bill_ref: "" });
+                showToast(`Marked bought! Delivery ETA ${eta}.`);
+                if (typeof playSantaChime === "function") playSantaChime("confirm");
+                pollAll();
+              } catch (err) { showToast(err.message, true); }
+            },
+          });
+        });
+      });
+      container.querySelectorAll("[data-withdraw]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const oid = btn.dataset.withdraw;
+          openReasonSheet({
+            title: "Withdraw from delivery",
+            description: "Let the wisher know why you can't complete this delivery.",
+            chips: ["Item out of stock", "Shop closed", "Queue too long", "Plans changed", "Emergency"],
+            confirmLabel: "Withdraw",
+            onConfirm: async (reason) => {
+              try {
+                await apiPost("/api/orders/withdraw", { student_id: session.student_id, order_id: oid, reason });
+                showToast("Withdrew from delivery.");
+                pollAll();
+              } catch (err) { showToast(err.message, true); }
+            },
+          });
+        });
+      });
+      container.querySelectorAll("[data-delivering]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          try {
+            await apiPost("/api/orders/delivering", { student_id: session.student_id, order_id: btn.dataset.delivering });
+            showToast("Marked on your way!");
+            if (typeof playSantaChime === "function") playSantaChime("near");
+            pollAll();
+          } catch (err) { showToast(err.message, true); }
+        });
+      });
+      container.querySelectorAll("[data-verify-otp]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const oid = btn.dataset.verifyOtp;
+          const otp = container.querySelector(`[data-otp-input="${oid}"]`).value;
+          try {
+            await apiPost("/api/orders/verify-otp", { student_id: session.student_id, order_id: oid, otp });
+            showToast("Handoff complete! +10 pts earned.");
+            if (typeof playSantaChime === "function") playSantaChime("complete");
+            pollAll();
+          } catch (err) { showToast(err.message, true); }
+        });
+      });
+      container.querySelectorAll("[data-report-issue]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const oid = btn.dataset.reportIssue;
+          openReasonSheet({
+            title: "Report an issue",
+            description: "Escalate this delivery for quick manual review.",
+            chips: ["Item spilled/damaged", "Wisher unreachable", "Wrong item received", "Missing handoff"],
+            confirmLabel: "Submit Issue",
+            onConfirm: async (reason) => {
+              try {
+                await apiPost("/api/orders/report-issue", { actor_id: session.student_id, order_id: oid, reason });
+                showToast("Issue reported for review.");
+                if (typeof playSantaChime === "function") playSantaChime("alert");
+                pollAll();
+              } catch (err) { showToast(err.message, true); }
+            },
+          });
+        });
+      });
+    }
+
+    function renderPastActivity() {
+      const listEl = document.getElementById("pastActivityList");
+      const wishes = (lastReceiverData?.my_orders || [])
+        .filter((o) => !ACTIVE_STATUSES.has(o.status))
+        .map((o) => ({ kind: "wish", order: o }));
+      const deliveries = (lastSourceData?.my_carrier_orders || [])
+        .filter((o) => !ACTIVE_STATUSES.has(o.status))
+        .map((o) => ({ kind: "delivery", order: o }));
+      const items = pastFilter === "wishes" ? wishes : pastFilter === "deliveries" ? deliveries : [...wishes, ...deliveries];
+      document.getElementById("pastSummary").textContent = `${items.length} ${items.length === 1 ? "item" : "items"}`;
+      if (!items.length) {
+        listEl.innerHTML = `<div class="sr-empty">No past activity yet. Fulfilled wishes &amp; deliveries appear here!</div>`;
+        return;
+      }
+      listEl.innerHTML = items.map(({ kind, order: o }) => {
+        const foodArt = typeof santaFoodIcon === "function" ? santaFoodIcon(o.food) : "";
+        const peer = kind === "wish" ? (o.carrier_display_name || o.carrier_id || "—") : (o.receiver_display_name || o.receiver_id || "—");
+        const roleTag = kind === "wish" ? `<span class="badge badge-open">Wish</span>` : `<span class="badge badge-delivered">Delivery</span>`;
+        let footer = "";
+        if (o.status === "DELIVERED") {
+          const stars = kind === "wish" ? o.r_rated_s : o.s_rated_r;
+          const ptsNote = kind === "delivery" ? ` · <span style="color:var(--candlelight);font-weight:700;">+10 pts</span>` : "";
+          footer = `
+            <div class="row" style="justify-content:space-between;">
+              <span class="muted">Done at ${esc(o.delivered_at_hhmm || "—")} · ${kind === "wish" ? "Santa" : "Wisher"}: <strong>${esc(peer)}</strong>${ptsNote}</span>
+              <div class="row">${ratingButtons(o.order_id, stars)}</div>
+            </div>
+            <div class="row" style="justify-content:flex-end;">
+              <button type="button" class="sm primary" data-retry-order="${esc(o.order_id)}" data-retry-kind="${esc(kind)}">🔁 Retry / Buy Again</button>
+            </div>
+          `;
+        } else {
+          footer = `
+            ${o.cancel_reason ? `<div class="muted">Reason: <strong>${esc(o.cancel_reason)}</strong></div>` : ""}
+            ${cancelPenaltyControls(o, session.student_id)}
+            <div class="row" style="justify-content:flex-end;">
+              <button type="button" class="sm primary" data-retry-order="${esc(o.order_id)}" data-retry-kind="${esc(kind)}">🔁 Retry / Order Again</button>
+            </div>
+          `;
+        }
+        return `
+          <article class="wish-card">
+            <div class="wish-card-head">
+              <div class="wish-card-left">
+                ${foodArt ? `<div class="food-art-box" style="width:46px;height:46px;">${foodArt}</div>` : ""}
+                <div>
+                  <h3 class="wish-title" style="font-size:15.5px;">${esc(o.food)}</h3>
+                  <div class="wish-meta">${esc(o.canteen)} → ${esc(o.location)}</div>
+                </div>
+              </div>
+              <div class="row">${roleTag}<span class="badge badge-${esc(String(o.status).toLowerCase())}">${esc(friendlyStatus(o.status))}</span></div>
+            </div>
+            ${footer}
+          </article>
+        `;
+      }).join("");
+      listEl.querySelectorAll("[data-rate-order]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          try {
+            await apiPost("/api/orders/rate", { rater_id: session.student_id, order_id: btn.dataset.rateOrder, stars: Number(btn.dataset.stars) });
+            showToast(`Thanks! Rated ${btn.dataset.stars}★.`);
+            pollAll();
+          } catch (err) { showToast(err.message, true); }
+        });
+      });
+      listEl.querySelectorAll("[data-retry-order]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const oid = btn.dataset.retryOrder;
+          const kind = btn.dataset.retryKind;
+          const pool = kind === "delivery" ? (lastSourceData?.my_carrier_orders || []) : (lastReceiverData?.my_orders || []);
+          const orig = pool.find((x) => x.order_id === oid);
+          if (!orig) return;
+          // Parse items back into multi-item checklist wishBag (NO retyping!)
+          wishBag = parseOrderChecklist(orig.food).map((part) => {
+            const m = /^(\d+)\s*[×x]\s+(.+)$/i.exec(part);
+            return m ? { name: m[2].trim(), qty: Number(m[1]) } : { name: part, qty: 1 };
+          });
+          document.getElementById("wShop").value = orig.canteen || "Main Canteen";
+          document.getElementById("wLocation").value = orig.location || "";
+          showAllSpots = false;
+          renderShopChips("wishShopChips", "wShop", () => { showAllSpots = false; renderCatalog(); });
+          renderWishBag();
+          renderCatalog();
+          setTimingMode("asap");
+          setMode("wish");
+          setNavTab("home");
+          document.getElementById("makeWishCard")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+          showToast("Loaded into Make a Wish — pick timing & tap Post!");
+        });
+      });
+      listEl.querySelectorAll("[data-cancel-rate-order]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          try {
+            await apiPost("/api/orders/cancel-rate", { rater_id: session.student_id, order_id: btn.dataset.cancelRateOrder, penalty_points: Number(btn.dataset.penaltyPoints), note: "" });
+            showToast("Feedback saved.");
+            pollAll();
+          } catch (err) { showToast(err.message, true); }
+        });
+      });
+    }
+
+    /* ---------------- Form Submissions ---------------- */
+    document.getElementById("wishForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const me = lastReceiverData?.me || lastSourceData?.me;
+      const phone = (me?.contact_number || "").trim();
+      if (!phone) {
+        showToast("Please add your phone number in Profile first.", true);
+        openProfileModal();
+        return;
+      }
+      const typedCustom = document.getElementById("wCustomItem").value.trim();
+      if (typedCustom) { addToWishBag(typedCustom); document.getElementById("wCustomItem").value = ""; }
+      if (!wishBag.length) {
+        showToast("Add at least one item to your wish checklist!", true);
+        return;
+      }
+      const foodSummary = wishBag.map((it) => (it.qty > 1 ? `${it.qty}× ${it.name}` : it.name)).join(", ");
+      const nowStr = currentHHMM();
+      const earliest = timingMode === "asap" ? nowStr : (document.getElementById("wEarliest").value.trim() || nowStr);
+      const latest = timingMode === "asap" ? addMinsHHMM(nowStr, 25) : (document.getElementById("wLatest").value.trim() || addMinsHHMM(earliest, 30));
+      try {
+        await syncRealClockIfNeeded(true);
+        await apiPost("/api/orders", {
+          receiver_id: session.student_id,
+          food: foodSummary,
+          canteen: document.getElementById("wShop").value.trim() || "Main Canteen",
+          location: document.getElementById("wLocation").value.trim(),
+          earliest_delivery: earliest,
+          latest_delivery: latest,
+          contact_number: phone,
+          auto_expire_minutes: 5,
+        });
+        showToast(`Wish posted! Expires in 5 min if no Santa accepts.`);
+        if (typeof playSantaChime === "function") playSantaChime("confirm");
+        wishBag = [];
+        renderWishBag();
+        renderCatalog();
+        pollAll();
+      } catch (err) { showToast(err.message, true); }
+    });
+
+    async function saveSantaStatus(active) {
+      const me = lastSourceData?.me || lastReceiverData?.me;
+      const phone = (me?.contact_number || "").trim();
+      if (active && !phone) {
+        showToast("Add your phone number in Profile before going active.", true);
+        openProfileModal();
+        return;
+      }
+      try {
+        await apiPost("/api/source/status", {
+          student_id: session.student_id,
+          active,
+          canteen: document.getElementById("sPickup").value.trim() || "Main Canteen",
+          destination: document.getElementById("sHeading").value.trim(),
+          approx_leave_time: document.getElementById("sLeave").value.trim(),
+          contact_number: phone,
+          capacity: 1,
+        });
+        showToast(active ? "You're now active as Santa!" : "You're now offline.");
+        pollAll();
+      } catch (err) { showToast(err.message, true); }
+    }
+    document.getElementById("santaToggleBtn").addEventListener("click", () => {
+      saveSantaStatus(!Boolean(lastSourceData?.active_source?.active));
+    });
+    document.getElementById("santaFreeNowBtn").addEventListener("click", () => {
+      setTimeField("sLeave", currentHHMM());
+      saveSantaStatus(true);
+    });
+    document.getElementById("santaSaveBtn").addEventListener("click", () => saveSantaStatus(true));
+
+    /* ---------------- Main Render ---------------- */
+    function renderAll() {
+      if (!session || !lastSourceData || !lastReceiverData) return;
+      const me = lastReceiverData.me;
+      document.getElementById("headerAvatar").textContent = String(me.display_name || me.student_id).slice(0, 1).toUpperCase();
+      document.getElementById("headerPts").textContent = `${me.points_balance ?? 0} pts`;
+
+      if (!defaultsSeeded) {
+        const realNow = currentHHMM();
+        setTimeField("wEarliest", realNow);
+        setTimeField("wLatest", addMinsHHMM(realNow, 30));
+        if (me.default_address) {
+          document.getElementById("wLocation").value = me.default_address;
+          document.getElementById("sHeading").value = me.default_address;
+        }
+        const activeSrc = lastSourceData.active_source;
+        if (activeSrc) {
+          document.getElementById("sPickup").value = activeSrc.canteen || "Main Canteen";
+          document.getElementById("sHeading").value = activeSrc.destination || me.default_address || "";
+          setTimeField("sLeave", activeSrc.approx_leave_time_hhmm || "");
+          renderShopChips("santaShopChips", "sPickup");
+        }
+        defaultsSeeded = true;
+      }
+
+      document.getElementById("missingProfilePrompt").hidden = Boolean((me.contact_number || "").trim());
+
+      const activeWishes = lastReceiverData.my_orders.filter((o) => ACTIVE_STATUSES.has(o.status));
+      const activeDeliveries = lastSourceData.my_carrier_orders.filter((o) => ACTIVE_STATUSES.has(o.status));
+      const activeAll = [...activeWishes, ...activeDeliveries];
+
+      if (typeof playSantaChime === "function") {
+        for (const o of activeWishes) {
+          const prev = prevWishStatuses.get(o.order_id);
+          if (prev && prev !== o.status) {
+            if (o.status === "ACCEPTED" || o.status === "BILLED") playSantaChime("confirm");
+            else if (o.status === "DELIVERING") playSantaChime("near");
+          }
+          prevWishStatuses.set(o.order_id, o.status);
+        }
+        for (const o of lastReceiverData.my_orders) {
+          const prev = prevWishStatuses.get(o.order_id);
+          if (prev && prev !== "DELIVERED" && o.status === "DELIVERED") playSantaChime("complete");
+          prevWishStatuses.set(o.order_id, o.status);
+        }
+      }
+
+      cancellation.update(activeAll);
+      chat.update(activeAll);
+
+      const badgeEl = document.getElementById("homeNavBadge");
+      const totalActive = activeWishes.length + activeDeliveries.length;
+      badgeEl.hidden = totalActive === 0;
+      badgeEl.textContent = String(totalActive);
+
+      const santas = lastReceiverData.active_sources || [];
+      document.getElementById("activeSantasCount").textContent = `${santas.length} active`;
+      document.getElementById("activeSantasList").innerHTML = !santas.length
+        ? `<div class="sr-empty">No Santas active right now — post a wish and someone heading out will see it!</div>`
+        : santas.map((s) => `
+          <div class="sr-helper-row">
+            <div class="honor-card-head">
+              <span class="avatar-circle">${esc(String(s.display_name || s.student_id).slice(0, 1).toUpperCase())}</span>
+              <div>
+                <div style="font-weight:700;">${esc(s.display_name || s.student_id)}</div>
+                <div class="muted">${esc(s.canteen)} → <strong>${esc(s.destination || "Any spot")}</strong>${s.approx_leave_time_hhmm ? ` · Leaving ${esc(s.approx_leave_time_hhmm)}` : ""}</div>
+              </div>
+            </div>
+            <span class="badge">★ ${Number(s.avg_rating ?? 5).toFixed(1)}</span>
+          </div>
+        `).join("");
+
+      document.getElementById("activeWishesCount").textContent = `${activeWishes.length} active`;
+      const wBox = document.getElementById("myActiveWishesList");
+      if (!isEditingInside(wBox)) {
+        wBox.innerHTML = !activeWishes.length
+          ? `<div class="sr-empty">No active wishes. Pick items below to make one!</div>`
+          : activeWishes.map(renderWishActiveCard).join("");
+        wireWishActions(wBox);
+      }
+
+      const src = lastSourceData.active_source;
+      const hero = document.getElementById("santaStatusHero");
+      const toggleBtn = document.getElementById("santaToggleBtn");
+      if (src && src.active) {
+        hero.classList.add("is-on");
+        toggleBtn.className = "sr-switch-pill on";
+        toggleBtn.textContent = "ON · Turn Off";
+        document.getElementById("santaHeroHeadline").textContent = `Active at ${src.canteen}`;
+        document.getElementById("santaHeroSub").textContent = src.destination
+          ? `Heading to ${src.destination}${src.approx_leave_time_hhmm ? ` · Leaving ${src.approx_leave_time_hhmm}` : ""}`
+          : "Open to wishes heading your way";
+      } else {
+        hero.classList.remove("is-on");
+        toggleBtn.className = "sr-switch-pill off";
+        toggleBtn.textContent = "OFF · Go Active";
+        document.getElementById("santaHeroHeadline").textContent = "You're offline";
+        document.getElementById("santaHeroSub").textContent = "Go active to accept wishes heading your way.";
+      }
+
+      const offers = readIncomingOffers(lastSourceData, session.student_id);
+      const offersCard = document.getElementById("santaOffersCard");
+      const offersList = document.getElementById("santaOffersList");
+      offersCard.hidden = offers.size === 0;
+      let newOffer = false;
+      for (const o of offers.values()) {
+        if (!seenOfferKeys.has(o.key)) { newOffer = true; seenOfferKeys.add(o.key); }
+      }
+      if (newOffer && typeof playSantaChime === "function") playSantaChime("offer");
+      if (offers.size > 0) {
+        offersList.innerHTML = Array.from(offers.values(), (o) => `
+          <article class="wish-card">
+            <div class="wish-meta"><strong>${esc(o.details)}</strong></div>
+            <div class="row">
+              <button type="button" class="success sm" data-offer-resp="accept" data-offer-id="${esc(o.orderId)}">Accept</button>
+              <button type="button" class="sm" data-offer-resp="decline" data-offer-id="${esc(o.orderId)}">Decline</button>
+            </div>
+          </article>
+        `).join("");
+        offersList.querySelectorAll("[data-offer-resp]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            try { await respondToOffer(session.student_id, btn.dataset.offerId, btn.dataset.offerResp === "accept"); pollAll(); }
+            catch (err) { showToast(err.message, true); }
+          });
+        });
+      }
+
+      const openWishes = (lastSourceData.open_orders || []).filter((o) => o.status === "OPEN" && !offers.has(o.order_id));
+      document.getElementById("openWishesCount").textContent = `${openWishes.length} waiting`;
+      const oBox = document.getElementById("santaOpenWishesList");
+      if (!openWishes.length) {
+        oBox.innerHTML = `<div class="sr-empty">No open wishes right now. Stay active to catch the next one!</div>`;
+      } else {
+        oBox.innerHTML = openWishes.map((o) => {
+          const foodArt = typeof santaFoodIcon === "function" ? santaFoodIcon(o.food) : "";
+          const disabledReason = !src || !src.active ? "Go Active First" : src.remaining_capacity <= 0 ? "Busy with Active Delivery" : "";
+          return `
+            <article class="wish-card">
+              <div class="wish-card-head">
+                <div class="wish-card-left">
+                  ${foodArt ? `<div class="food-art-box">${foodArt}</div>` : ""}
+                  <div>
+                    <h3 class="wish-title">${esc(o.food)}</h3>
+                    <div class="wish-meta">From <strong>${esc(o.receiver_display_name || o.receiver_id)}</strong> · ★ ${Number(o.receiver_profile?.avg_rating ?? 5).toFixed(1)}</div>
+                  </div>
+                </div>
+                <span class="badge badge-open">${esc(o.earliest_delivery_hhmm)}–${esc(o.latest_delivery_hhmm)}</span>
+              </div>
+              <div class="route-pill-box">
+                <div class="route-stops">
+                  <span class="route-stop"><span class="route-stop-dot"></span>${esc(o.canteen)}</span>
+                  <span class="route-dash-line" aria-hidden="true"></span>
+                  <span class="route-stop"><span class="route-stop-pin" aria-hidden="true">📍</span>${esc(o.location)}</span>
+                </div>
+              </div>
+              <div class="row" style="justify-content:flex-end;">
+                <button type="button" class="success btn-accept-hero" data-accept-wish="${esc(o.order_id)}" ${disabledReason ? "disabled" : ""}>
+                  ${disabledReason || "Accept Wish"}
+                </button>
+              </div>
+            </article>
+          `;
+        }).join("");
+        wireSantaActions(oBox);
+      }
+
+      const dCard = document.getElementById("santaActiveDeliveryCard");
+      const dBox = document.getElementById("santaActiveDeliveryList");
+      dCard.hidden = activeDeliveries.length === 0;
+      if (activeDeliveries.length > 0 && !isEditingInside(dBox)) {
+        dBox.innerHTML = activeDeliveries.map(renderSantaDeliveryCard).join("");
+        wireSantaActions(dBox);
+      }
+
+      renderPastActivity();
+    }
+
+    async function pollAll() {
+      if (!session || polling) return;
+      polling = true;
+      const sid = session.student_id;
+      try {
+        await syncRealClockIfNeeded(false);
+        const [sData, rData] = await Promise.all([
+          apiGet(`/api/view/source?student_id=${encodeURIComponent(sid)}`),
+          apiGet(`/api/view/receiver?student_id=${encodeURIComponent(sid)}`),
+        ]);
+        if (session?.student_id === sid) {
+          lastSourceData = sData;
+          lastReceiverData = rData;
+          renderAll();
+        }
+      } catch (err) {
+        if (String(err.message || "").includes("Unknown student ID")) {
+          clearSession();
+          showAuthOrApp();
+          showToast("Session reset — please sign in again.", true);
+        }
+      } finally {
+        polling = false;
+      }
+    }
+
+    // Boot
+    renderShopChips("wishShopChips", "wShop", () => { showAllSpots = false; renderCatalog(); });
+    renderShopChips("santaShopChips", "sPickup");
+    renderWishBag();
+    renderCatalog();
+    session = loadSession();
+    showAuthOrApp();
   </script>
 </body>
 </html>

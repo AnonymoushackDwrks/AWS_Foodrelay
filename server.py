@@ -31,6 +31,7 @@ WEB_DIR = BASE_DIR / "web"
 PAGE_ROUTES = {
     "/": "index.html",
     "/index.html": "index.html",
+    "/app": "index.html",
     "/source": "source.html",
     "/receiver": "receiver.html",
     "/monitor": "monitor.html",
@@ -201,6 +202,7 @@ def make_handler(engine: RelayEngine, lock: threading.Lock, store: StateStore):
                             latest_delivery=body.get("latest_delivery", ""),
                             contact_number=body.get("contact_number", ""),
                             canteen=body.get("canteen", DEFAULT_CANTEEN),
+                            auto_expire_minutes=body.get("auto_expire_minutes"),
                         )
                         persist_locked()
                         self._send_cached_or_json(HTTPStatus.CREATED, {"ok": True, "order_id": order.order_id}, cache_key)
@@ -343,6 +345,12 @@ def make_handler(engine: RelayEngine, lock: threading.Lock, store: StateStore):
                         self._send_json(HTTPStatus.OK, {"ok": True, "data": result})
                         return
 
+                    if path == "/api/clock/sync":
+                        res = engine.sync_real_clock(body.get("time"))
+                        persist_locked()
+                        self._send_json(HTTPStatus.OK, {"ok": True, "data": res})
+                        return
+
                     if path == "/api/clock/jump":
                         result = engine.jump_to_time(body.get("time", ""))
                         persist_locked()
@@ -459,6 +467,40 @@ def make_handler(engine: RelayEngine, lock: threading.Lock, store: StateStore):
                         persist_locked()
                         payload = result if isinstance(result, dict) else {"data": result}
                         self._send_cached_or_json(HTTPStatus.OK, {"ok": True, **payload}, cache_key)
+                        return
+
+                    if path == "/api/auth/login":
+                        account = engine.register_or_login(
+                            username=body.get("username", ""),
+                            password=body.get("password", ""),
+                            mode=body.get("mode", "login"),
+                            display_name=body.get("display_name", ""),
+                            contact_number=body.get("contact_number", ""),
+                            default_address=body.get("default_address", ""),
+                        )
+                        persist_locked()
+                        self._send_json(HTTPStatus.OK, {"ok": True, "account": account})
+                        return
+
+                    if path == "/api/auth/guest":
+                        account = engine.login_guest(
+                            name=body.get("name", ""),
+                            contact_number=body.get("contact_number", ""),
+                            default_address=body.get("default_address", ""),
+                        )
+                        persist_locked()
+                        self._send_json(HTTPStatus.OK, {"ok": True, "account": account})
+                        return
+
+                    if path == "/api/profile/update":
+                        account = engine.update_profile(
+                            student_id=body.get("student_id", ""),
+                            display_name=body.get("display_name"),
+                            contact_number=body.get("contact_number"),
+                            default_address=body.get("default_address"),
+                        )
+                        persist_locked()
+                        self._send_json(HTTPStatus.OK, {"ok": True, "account": account})
                         return
 
                     if path == "/api/reset":
