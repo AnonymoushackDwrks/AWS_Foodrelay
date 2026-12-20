@@ -45,10 +45,13 @@
     <div class="card card-frosted">
       <div class="profile-bar">
         <div>
-          <label style="margin-bottom:6px;">Playing as Student ID (no login — local test switcher)</label>
+          <label style="margin-bottom:6px;">Playing as Santa (S1–S6 · local simulator switcher)</label>
           <div class="student-chips" id="studentChips"></div>
         </div>
-        <div id="myProfile"></div>
+        <div class="row" style="align-items:center;">
+          <button type="button" class="success sm" id="btnSimRandomOrders" title="Activate S1–S6 with different destinations & place random W1–W6 orders">🎲 Order Placed (Random)</button>
+          <div id="myProfile"></div>
+        </div>
       </div>
     </div>
 
@@ -174,6 +177,7 @@
           <div class="field-grid">
             <div>
               <label for="sCanteen">Canteen / Pickup</label>
+              <div class="quick-wish-chips" id="sSpotChips" style="margin-bottom:6px;"></div>
               <input id="sCanteen" value="Main Canteen" placeholder="Main Canteen" />
             </div>
             <div>
@@ -197,6 +201,7 @@
           </div>
           <div style="margin-top:12px;">
             <label for="sDest">Destination (optional free text — NO default hostel)</label>
+            <div class="quick-wish-chips" id="sDestChips" style="margin-bottom:6px;"></div>
             <input id="sDest" placeholder="e.g. H3 Gate, Library, AB1..." />
             <section class="campus-map" data-campus-map="sDest" data-campus-pickup="sCanteen" data-campus-walk="sWalk" aria-label="Campus map">
               <p class="muted" data-map-status role="status">Campus map unavailable. Enter a destination manually.</p>
@@ -260,6 +265,13 @@
         <p id="chatEmpty" class="muted">No messages yet.</p>
         <ol id="chatHistory" class="chat-history" aria-label="Order messages" aria-live="polite"></ol>
       </div>
+      <div class="quick-wish-chips" id="sChatStarters" style="padding:6px 12px 0;">
+        <button type="button" class="wish-chip" data-chat-starter="Hi! I'm at the counter now.">At counter</button>
+        <button type="button" class="wish-chip" data-chat-starter="Queue is long, please wait 5 min.">Queue +5m</button>
+        <button type="button" class="wish-chip" data-chat-starter="Item unavailable — any alternative?">Out of stock?</button>
+        <button type="button" class="wish-chip" data-chat-starter="On my way to your drop point!">On my way!</button>
+        <button type="button" class="wish-chip" data-chat-starter="Meet me near the main gate?">Meet at gate?</button>
+      </div>
       <form id="chatForm" class="chat-form">
         <label for="chatInput">Message</label>
         <div class="chat-compose">
@@ -304,6 +316,7 @@
   <script src="/static/app.js"></script>
   <script>
     let currentStudent = getQueryStudent("ST04");
+    let lastServerNowHHMM = "19:50";
     let formSeededFor = null;
     let pendingSourcePoll = null;
     let currentOffers = new Map();
@@ -318,6 +331,58 @@
     const demandPulseList = document.getElementById("demandPulseList");
     let demandPulsePending = false;
     let nextDemandPulseAt = 0;
+
+    // Quick Spot & Destination chips + Chat starters (guarded for Node vm test runners)
+    if (typeof document.getElementById === "function") {
+      const sSpotChips = document.getElementById("sSpotChips");
+      const sCanteenInput = document.getElementById("sCanteen");
+      if (sSpotChips && sCanteenInput && typeof AMRITA_CAMPUS_SPOTS !== "undefined") {
+        sSpotChips.innerHTML = ["All Spots", ...AMRITA_CAMPUS_SPOTS].map((spot) =>
+          `<button type="button" class="wish-chip" data-s-spot="${esc(spot)}">${esc(spot)}</button>`
+        ).join("");
+        sSpotChips.addEventListener?.("click", (ev) => {
+          const btn = ev.target?.closest?.("[data-s-spot]");
+          if (!btn) return;
+          sCanteenInput.value = btn.dataset.sSpot;
+          sCanteenInput.dispatchEvent?.(new Event("input", { bubbles: true }));
+        });
+      }
+      const sDestChips = document.getElementById("sDestChips");
+      const sDestInput = document.getElementById("sDest");
+      if (sDestChips && sDestInput && typeof AMRITA_DROP_LOCATIONS !== "undefined") {
+        sDestChips.innerHTML = AMRITA_DROP_LOCATIONS.map((loc) =>
+          `<button type="button" class="wish-chip" data-s-dest="${esc(loc)}">📍 ${esc(loc)}</button>`
+        ).join("");
+        sDestChips.addEventListener?.("click", (ev) => {
+          const btn = ev.target?.closest?.("[data-s-dest]");
+          if (!btn) return;
+          sDestInput.value = btn.dataset.sDest;
+          sDestInput.dispatchEvent?.(new Event("input", { bubbles: true }));
+        });
+      }
+      const sChatStarters = document.getElementById("sChatStarters");
+      const chatInputEl = document.getElementById("chatInput");
+      if (sChatStarters && chatInputEl) {
+        sChatStarters.addEventListener?.("click", (ev) => {
+          const btn = ev.target?.closest?.("[data-chat-starter]");
+          if (!btn) return;
+          chatInputEl.value = btn.dataset.chatStarter;
+          chatInputEl.dispatchEvent?.(new Event("input", { bubbles: true }));
+          chatInputEl.focus?.();
+        });
+      }
+      const btnRandom = document.getElementById("btnSimRandomOrders");
+      if (btnRandom) {
+        btnRandom.addEventListener("click", async () => {
+          try {
+            const res = await apiPost("/api/demo/scenario", { scenario: "order_placed_random" });
+            formSeededFor = null;
+            showToast(res.data?.message || "Random orders & Santas created!");
+            poll();
+          } catch (err) { showToast(err.message, true); }
+        });
+      }
+    }
 
     function selectStudent(sid) {
       if (sid !== currentStudent) {
@@ -398,6 +463,7 @@
     });
 
     function render(data) {
+      lastServerNowHHMM = data.now_hhmm || lastServerNowHHMM;
       document.getElementById("clockChip").textContent = data.now_hhmm;
       currentOffers = readIncomingOffers(data, currentStudent);
       const keys = new Set(Array.from(currentOffers.values(), (offer) => offer.key));
@@ -408,7 +474,10 @@
           seenOfferKeys.add(k);
         }
       }
-      if (hasBrandNewOffer && typeof playSantaChime === "function") playSantaChime("offer");
+      if (hasBrandNewOffer) {
+        if (typeof playSantaChime === "function") playSantaChime("offer");
+        if (typeof sendBrowserNotification === "function") sendBrowserNotification("🔔 New SantaRelay Offer", "You have an incoming delivery offer!", "sr-offer");
+      }
 
       for (const [key, response] of offerResponses) {
         if (response.studentId === currentStudent && !response.pending && !keys.has(key)) {
@@ -418,7 +487,10 @@
       renderOffers();
 
       const chipsEl = document.getElementById("studentChips");
-      chipsEl.innerHTML = data.students.map((s) =>
+      const chipStudents = typeof simulatorChipsForRole === "function"
+        ? simulatorChipsForRole(data.students, "source", currentStudent)
+        : data.students;
+      chipsEl.innerHTML = chipStudents.map((s) =>
         `<button type="button" class="student-chip ${s.student_id === currentStudent ? "active" : ""}" onclick="selectStudent('${esc(s.student_id)}')" title="${esc(s.student_id)}">${esc(studentDisplayLabel(s.student_id))} · ${esc(s.honor_score)}%</button>`
       ).join("");
 
@@ -489,18 +561,24 @@
       }
 
       const openContainer = document.getElementById("openOrdersList");
-      const openOrders = data.open_orders.filter((order) =>
+      const matchedOpen = (data.open_orders || []).filter((order) =>
         order.status === "OPEN" && !currentOffers.has(order.order_id)
       );
+      const otherOpen = (data.other_open_orders || []).filter((order) =>
+        order.status === "OPEN" && !currentOffers.has(order.order_id)
+      );
+      const openOrders = [...matchedOpen, ...otherOpen];
       if (!openOrders.length) {
-        openContainer.innerHTML = `<p class="muted">No open requests available for ${esc(currentStudent)} right now.</p>`;
+        openContainer.innerHTML = `<p class="muted">No open requests available for ${esc(studentDisplayLabel(currentStudent))} right now.</p>`;
       } else {
         openContainer.innerHTML = openOrders.map((o) => {
+          const isOtherSpot = Boolean(o.other_spot);
           const disabledReason = !src
             ? "Turn ON Active"
             : (src.remaining_capacity <= 0
               ? `Batch Full (${src.slots_used}/${src.capacity})`
-              : (!o.batch_compatible ? "Different drop location" : ""));
+              : (!isOtherSpot && o.batch_compatible === false ? "Different drop location" : ""));
+          const acceptLabel = disabledReason || (isOtherSpot ? `Switch to ${o.canteen} & Accept` : "Accept Order");
           const foodArt = typeof santaFoodIcon === "function" ? santaFoodIcon(o.food) : "";
           return `
             <article class="wish-card">
@@ -510,15 +588,16 @@
                   <div>
                     <h3 class="wish-title">${esc(o.food)}</h3>
                     <div class="wish-meta">
-                      <strong>${esc(o.order_id)}</strong> · Receiver <strong>${esc(o.receiver_id)}</strong> ${profileChips(o.receiver_profile)}
+                      <strong>${esc(o.order_id)}</strong> · Wisher <strong>${esc(studentDisplayLabel(o.receiver_id))}</strong> ${profileChips(o.receiver_profile)}
+                      ${isOtherSpot ? ` · <span style="color:var(--frost-cyan);">At ${esc(o.canteen)}</span>` : ""}
                     </div>
                   </div>
                 </div>
                 <div class="row">
                   ${statusBadge(o.status)}
                   ${o.can_batch_combine ? `<span class="badge badge-batch">Combines with ${esc(src.batch_id)}</span>` : ""}
-                  ${tierBadge(o.time_tier, o.time_label)}
-                  ${tierBadge(o.loc_tier, o.loc_label)}
+                  ${o.time_label ? tierBadge(o.time_tier, o.time_label) : ""}
+                  ${o.loc_label ? tierBadge(o.loc_tier, o.loc_label) : ""}
                 </div>
               </div>
               <div class="route-pill-box">
@@ -533,8 +612,8 @@
                 </div>
               </div>
               <div class="row" style="justify-content:flex-end;">
-                <button class="success btn-accept-hero" data-accept-order="${esc(o.order_id)}" ${disabledReason ? "disabled" : ""}>
-                  ${disabledReason || "Accept Order"}
+                <button class="success btn-accept-hero" data-accept-order="${esc(o.order_id)}" ${isOtherSpot ? `data-accept-spot="${esc(o.canteen)}"` : ""} ${disabledReason ? "disabled" : ""}>
+                  ${esc(acceptLabel)}
                 </button>
               </div>
             </article>
@@ -543,6 +622,21 @@
         openContainer.querySelectorAll("[data-accept-order]").forEach((btn) => {
           btn.addEventListener("click", async () => {
             try {
+              const spotSwitch = btn.dataset.acceptSpot;
+              if (spotSwitch) {
+                await apiPost("/api/source/status", {
+                  student_id: currentStudent,
+                  active: true,
+                  canteen: spotSwitch,
+                  contact_number: document.getElementById("sContact")?.value || "",
+                  destination: document.getElementById("sDest")?.value || "",
+                  approx_leave_time: document.getElementById("sLeave")?.value || "",
+                  walk_minutes: document.getElementById("sWalk")?.value || "",
+                  capacity: Number(document.getElementById("sCapacity")?.value || 1),
+                });
+                const cInput = document.getElementById("sCanteen");
+                if (cInput) cInput.value = spotSwitch;
+              }
               const res = await apiPost("/api/orders/accept", { student_id: currentStudent, order_id: btn.dataset.acceptOrder });
               showToast(`Accepted ${btn.dataset.acceptOrder} into Batch ${res.batch_id}!`);
               if (typeof playSantaChime === "function") playSantaChime("confirm");
@@ -585,6 +679,7 @@
             </div>
           </div>
           <div class="row" style="margin-top:10px;">
+            <button class="primary sm" data-quick-bill="${esc(o.order_id)}">⚡ Quick Mark Billed (+10m)</button>
             <button class="danger sm" data-withdraw="${esc(o.order_id)}">Withdraw (Before Billing)</button>
           </div>
         `;
@@ -662,6 +757,18 @@
           } catch (err) { showToast(err.message, true); }
         });
       });
+      container.querySelectorAll("[data-quick-bill]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const oid = btn.dataset.quickBill;
+          const eta = typeof addMinutesHHMM === "function" ? addMinutesHHMM(lastServerNowHHMM, 10) : "20:20";
+          try {
+            await apiPost("/api/orders/bill", { student_id: currentStudent, order_id: oid, expected_delivery_time: eta, bill_ref: "QUICK" });
+            showToast(`${oid} quick-billed (ETA ${eta})!`);
+            if (typeof playSantaChime === "function") playSantaChime("confirm");
+            poll();
+          } catch (err) { showToast(err.message, true); }
+        });
+      });
       container.querySelectorAll("[data-mark-billed]").forEach((btn) => {
         btn.addEventListener("click", async () => {
           const oid = btn.dataset.markBilled;
@@ -727,7 +834,8 @@
           try {
             await apiPost("/api/orders/verify-otp", { student_id: currentStudent, order_id: oid, otp });
             showToast(`OTP verified! ${oid} DELIVERED (+10 non-cash pts).`);
-            if (typeof playSantaChime === "function") playSantaChime("complete");
+            if (typeof playSantaChime === "function") playSantaChime("fanfare");
+            if (typeof launchSantaConfetti === "function") launchSantaConfetti();
             poll();
           } catch (err) { showToast(err.message, true); }
         });

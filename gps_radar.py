@@ -685,3 +685,34 @@ def clear_gps_for_all_orders(engine: RelayEngine, gps_store: GpsStore) -> None:
         return
     for oid in list(engine.orders.keys()):
         gps_store.delete(oid)
+
+
+def get_monitor_gps_summary(
+    engine: RelayEngine,
+    gps_store: GpsStore,
+    *,
+    now_epoch: float | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Return privacy-safe GPS radar status per active order for the Monitor view (no raw coords)."""
+    if isinstance(gps_store, InMemoryGpsStore):
+        gps_store.purge_inactive(engine)
+    now_ts = int(time.time() if now_epoch is None else now_epoch)
+    summary: dict[str, dict[str, Any]] = {}
+    for oid, order in engine.orders.items():
+        if not _is_order_active(order):
+            continue
+        rec = gps_store.get(oid)
+        if not rec:
+            continue
+        view = project_radar_view(order, rec, viewer_role="receiver", now_epoch=now_ts)
+        summary[oid] = {
+            "carrier_sharing": view["carrier_sharing"],
+            "receiver_pin_set": view["receiver_pin_set"],
+            "proximity_stage": view["proximity_stage"],
+            "distance_label": view["distance_label"],
+            "eta_label": view["eta_label"],
+            "age_label": view["age_label"],
+            "stale": view["stale"],
+            "simulated": view["simulated"],
+        }
+    return summary

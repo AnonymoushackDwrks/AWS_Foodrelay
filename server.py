@@ -30,6 +30,7 @@ from gps_radar import (
     clear_gps_for_all_orders,
     clear_gps_for_order,
     get_gps_status_for_student,
+    get_monitor_gps_summary,
     parse_env_bool,
     stop_gps_sharing,
     update_gps_location,
@@ -184,7 +185,12 @@ def make_handler(
                         self._send_json(HTTPStatus.OK, {"ok": True, "data": engine.get_receiver_view(student_id)})
                         return
                     if path == "/api/view/monitor":
-                        self._send_json(HTTPStatus.OK, {"ok": True, "data": engine.get_monitor_view()})
+                        monitor_data = engine.get_monitor_view()
+                        if active_gps_enabled:
+                            monitor_data["gps_by_order"] = get_monitor_gps_summary(engine, active_gps_store)
+                        else:
+                            monitor_data["gps_by_order"] = {}
+                        self._send_json(HTTPStatus.OK, {"ok": True, "data": monitor_data})
                         return
                     if path == "/api/snapshot":
                         ver, _ = store.load()
@@ -231,6 +237,8 @@ def make_handler(
             try:
                 body = self._read_json_body()
                 if path == "/api/demo/scenario":
+                    with lock:
+                        clear_gps_for_all_orders(engine, active_gps_store)
                     result = run_demo_scenario(engine, lock, str(body.get("scenario", "")))
                     with lock:
                         persist_locked()

@@ -29,7 +29,9 @@ MAX_CHAT_LENGTH = 500
 DEFAULT_WALK_MINUTES = 10
 DEFAULT_CAPACITY = 1  # Strict 1S-1R peer-to-peer on main (3R-1S batching lives on feat/batching-3r-1s)
 MAX_CAPACITY = 1
-DEFAULT_STUDENT_IDS = [f"ST0{i}" for i in range(1, 7)]  # ST01..ST06
+WISHER_STUDENT_IDS = ["ST01", "ST02", "ST03", "ST07", "ST08", "ST09"]  # Simulator W1..W6
+SANTA_STUDENT_IDS = ["ST04", "ST05", "ST06", "ST10", "ST11", "ST12"]   # Simulator S1..S6
+DEFAULT_STUDENT_IDS = [f"ST{i:02d}" for i in range(1, 13)]  # ST01..ST12 (6 Wishers + 6 Santas)
 HONOR_PRIOR = 3  # Smoothed baseline: 0 events = 100%, 1 fault = 75%, 2 faults = 60%
 GENESIS_HASH = "0" * 64
 
