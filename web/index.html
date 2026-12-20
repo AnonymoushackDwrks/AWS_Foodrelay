@@ -29,6 +29,40 @@
     <button type="button" class="sm ghost" id="eventPopupClose" aria-label="Dismiss notification">✕</button>
   </div>
 
+  <!-- Full-Screen Blocking Modal: Expired Wish (Retry or Move to Profile History) -->
+  <div id="expiredWishOverlay" role="alertdialog" aria-modal="true" aria-labelledby="expiredWishTitle" hidden
+       style="position:fixed; inset:0; z-index:9999; display:flex; align-items:center; justify-content:center; padding:20px; background:rgba(7,14,26,0.92); backdrop-filter:blur(8px);">
+    <div style="width:100%; max-width:420px; background:#101D33; border:1px solid rgba(217,65,78,0.55); border-radius:18px; padding:22px; box-shadow:0 24px 64px rgba(0,0,0,0.6); color:#F8FAFC; display:flex; flex-direction:column; gap:14px;">
+      <div style="display:flex; align-items:center; gap:10px;">
+        <span style="font-size:28px;" aria-hidden="true">⏱</span>
+        <div>
+          <h2 id="expiredWishTitle" style="margin:0; font-size:18px; font-weight:800; color:#FCA5A5;">Wish Expired (5 min)</h2>
+          <div id="expiredWishSub" style="font-size:12.5px; color:#BCCBDE; margin-top:2px;">Removed from active wishes. Retry now or close to keep it in Profile History.</div>
+        </div>
+      </div>
+      <div id="expiredWishDetails" style="background:#0B1526; border:1px solid #223452; border-radius:12px; padding:12px 14px; font-size:13px; line-height:1.5;"></div>
+      <div style="display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap;">
+        <button type="button" class="ghost" id="expiredCloseBtn">Close (Save to History)</button>
+        <button type="button" class="danger" id="expiredRetryBtn">↻ Retry Now</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Full-Screen Blocking Modal: Urgent Cancellation Request Pending -->
+  <div id="cancelRequestOverlay" role="alertdialog" aria-modal="true" aria-labelledby="cancelRequestTitle" hidden
+       style="position:fixed; inset:0; z-index:10000; display:flex; align-items:center; justify-content:center; padding:20px; background:rgba(7,14,26,0.94); backdrop-filter:blur(8px);">
+    <div style="width:100%; max-width:440px; background:#101D33; border:1px solid rgba(245,196,81,0.55); border-radius:18px; padding:22px; box-shadow:0 24px 64px rgba(0,0,0,0.65); color:#F8FAFC; display:flex; flex-direction:column; gap:14px;">
+      <div style="display:flex; align-items:center; gap:10px;">
+        <span style="font-size:28px;" aria-hidden="true">⚠️</span>
+        <div>
+          <h2 id="cancelRequestTitle" style="margin:0; font-size:18px; font-weight:800; color:#FCD34D;">Urgent: Cancellation Request</h2>
+          <div style="font-size:12.5px; color:#BCCBDE; margin-top:2px;">A cancellation request is pending. Resolve it now to continue.</div>
+        </div>
+      </div>
+      <div id="cancelRequestBody" style="background:#0B1526; border:1px solid #223452; border-radius:12px; padding:12px 14px; font-size:13px; line-height:1.5;"></div>
+    </div>
+  </div>
+
   <!-- =====================================================================
        SCREEN 1: LOGIN / CREATE ACCOUNT / GUEST
        ===================================================================== -->
@@ -91,7 +125,7 @@
           </g>
         </svg>
         <div class="sr-auth-window-toggle" style="display:flex; align-items:center; gap:6px;">
-          <span class="sr-updated-pill" title="Last website update">Updated 20 Dec 23:10 IST</span>
+          <span class="sr-updated-pill" title="Last website update">Updated 21 Dec 04:04 IST</span>
           <button type="button" class="toggle-chip" data-snow-toggle aria-pressed="true" title="Toggle snow">
             <svg class="chip-icon" viewBox="0 0 24 24" fill="none" stroke="#67E8F9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/><path d="m20 16-4-4 4-4"/><path d="m4 8 4 4-4 4"/><path d="m16 4-4 4-4-4"/><path d="m8 20 4-4 4 4"/></svg>
             <span data-toggle-label>Snow on</span>
@@ -159,7 +193,7 @@
       </div>
 
       <div class="row" style="gap:6px; justify-content:flex-end;">
-        <span class="sr-updated-pill" title="Last website update">Updated 23:10</span>
+        <span class="sr-updated-pill" title="Last website update">Updated 04:04</span>
         <button type="button" class="toggle-chip" data-music-toggle aria-pressed="true" title="Mute or play Christmas music" style="min-height:30px; padding:3px 9px; font-size:11.5px;">
           <span data-toggle-label>🎵 Music on</span>
         </button>
@@ -388,6 +422,7 @@
             <button type="button" class="sr-filter-pill active" data-past-filter="all">All</button>
             <button type="button" class="sr-filter-pill" data-past-filter="wishes">Wishes Fulfilled</button>
             <button type="button" class="sr-filter-pill" data-past-filter="deliveries">Deliveries Done</button>
+            <button type="button" class="sr-filter-pill" data-past-filter="review">Under Review</button>
           </div>
           <div id="pastActivityList" style="display:flex; flex-direction:column; gap:10px;"></div>
         </section>
@@ -661,7 +696,7 @@
     const SESSION_KEY = "santarelay_session_v1";
     const SCHEDULES_KEY = "santarelay_schedules_v1";
     const CHECKLIST_KEY = "santarelay_checked_items_v1";
-    const ACTIVE_STATUSES = new Set(["OPEN", "OFFERED", "ACCEPTED", "BILLED", "DELIVERING", "CANCEL_REQUESTED", "MANUAL_REVIEW"]);
+    const ACTIVE_STATUSES = new Set(["OPEN", "OFFERED", "ACCEPTED", "BILLED", "DELIVERING", "CANCEL_REQUESTED"]);
 
     /* ---- Point 4: Authentic Amrita Coimbatore (Ettimadai) Campus Spots & Valid Menus ---- */
     const AMRITA_SPOTS = [
@@ -1382,21 +1417,33 @@
     function parseOrderChecklist(foodText) {
       return String(foodText || "").split(/\s*,\s*/).map((s) => s.trim()).filter(Boolean);
     }
-    function renderInteractiveChecklist(orderId, foodText, editable = false) {
+    function renderInteractiveChecklist(orderId, foodText, editable = false, lockedAfterBill = false) {
       const parts = parseOrderChecklist(foodText);
       if (parts.length <= 1) return "";
       const checkedMap = readJson(CHECKLIST_KEY, {});
       const doneList = Array.isArray(checkedMap[orderId]) ? checkedMap[orderId] : [];
+      const allChecked = parts.length > 0 && parts.every((_, idx) => doneList.includes(idx));
+      const toolbar = editable
+        ? `<div class="sr-order-checklist-toolbar">
+            <button type="button" class="sm ghost" data-cl-select-all="${esc(orderId)}">${allChecked ? "Clear All" : "Select All"}</button>
+            <button type="button" class="sm primary" data-cl-update="${esc(orderId)}">Update Checklist</button>
+          </div>`
+        : lockedAfterBill
+          ? `<div class="sr-order-checklist-lock-badge">🔒 Locked after billed (read-only)</div>`
+          : "";
       return `
-        <ul class="sr-order-checklist" data-checklist-order="${esc(orderId)}">
-          ${parts.map((part, idx) => {
-            const isChecked = doneList.includes(idx);
-            return `<li><label class="${isChecked ? "checked" : ""}">
-              <input type="checkbox" data-cl-order="${esc(orderId)}" data-cl-idx="${idx}" ${isChecked ? "checked" : ""} ${editable ? "" : "disabled"} />
-              <span>${esc(part)}</span>
-            </label></li>`;
-          }).join("")}
-        </ul>
+        <div class="sr-order-checklist-wrap${lockedAfterBill ? " sr-order-checklist--locked" : ""}" data-checklist-wrap="${esc(orderId)}">
+          <ul class="sr-order-checklist" data-checklist-order="${esc(orderId)}">
+            ${parts.map((part, idx) => {
+              const isChecked = doneList.includes(idx);
+              return `<li><label class="${isChecked ? "checked" : ""}">
+                <input type="checkbox" data-cl-order="${esc(orderId)}" data-cl-idx="${idx}" ${isChecked ? "checked" : ""} ${editable ? "" : "disabled"} />
+                <span>${esc(part)}</span>
+              </label></li>`;
+            }).join("")}
+          </ul>
+          ${toolbar}
+        </div>
       `;
     }
 
@@ -1712,9 +1759,14 @@
         const bannerMsg = activeSantas === 0
           ? "No active Santa online right now"
           : (o.status === "OFFERED" ? "Waiting for a Santa to respond…" : `${activeSantas} Santa${activeSantas === 1 ? "" : "s"} active — waiting for accept`);
+        const prevWaitMin = Number(o.accumulated_wait_minutes || 0);
+        const curWaitMin = Number.isInteger(o.created_at) ? Math.max(0, nowMin - o.created_at) : 0;
+        const waitTotalText = (prevWaitMin > 0 || o.retry_count > 0)
+          ? ` · Wait: ${prevWaitMin}m + ${curWaitMin}m = ${prevWaitMin + curWaitMin}m`
+          : "";
         body = `
           <div class="${bannerCls}">
-            <span>${bannerMsg}${o.wait_id ? ` · <strong>#${esc(o.wait_id)}</strong>` : ""}${o.retry_count > 0 ? ` · Waited ${esc(o.accumulated_wait_minutes || 0)}+m` : ""}</span>
+            <span>${bannerMsg}${o.wait_id ? ` · <strong>#${esc(o.wait_id)}</strong>` : ""}${waitTotalText}</span>
             ${expireNote ? `<span class="sr-expire-timer">${esc(expireNote)}</span>` : ""}
           </div>
           <div class="row" style="justify-content:flex-end;">
@@ -1770,7 +1822,9 @@
     function renderSantaDeliveryCard(o) {
       const foodArt = typeof santaFoodIcon === "function" ? santaFoodIcon(o.food) : "";
       const wisherName = o.receiver_display_name || o.receiver_id;
-      const checklistHtml = renderInteractiveChecklist(o.order_id, o.food, true);
+      const isBeforeBilled = o.status === "ACCEPTED";
+      const isLockedAfterBill = ["BILLED", "DELIVERING", "CANCEL_REQUESTED", "MANUAL_REVIEW", "DELIVERED"].includes(o.status);
+      const checklistHtml = renderInteractiveChecklist(o.order_id, o.food, isBeforeBilled, isLockedAfterBill);
       const delayBanner = o.kitchen_delay_note
         ? `<div class="delay-note">⏱ Delayed until <strong>${esc(o.kitchen_delayed_until_hhmm)}</strong>: ${esc(o.kitchen_delay_note)}</div>`
         : "";
@@ -1835,17 +1889,51 @@
     }
 
     function wireChecklistBoxes(container) {
+      const syncSelectAllLabel = (oid) => {
+        const boxes = Array.from(container.querySelectorAll(`[data-cl-order="${oid}"]`));
+        const selectAllBtn = container.querySelector(`[data-cl-select-all="${oid}"]`);
+        if (selectAllBtn && boxes.length) {
+          const allChecked = boxes.every((b) => b.checked);
+          selectAllBtn.textContent = allChecked ? "Clear All" : "Select All";
+        }
+      };
+
       container.querySelectorAll("[data-cl-order]").forEach((cb) => {
         cb.addEventListener("change", () => {
           const oid = cb.dataset.clOrder;
-          const idx = Number(cb.dataset.clIdx);
-          const map = readJson(CHECKLIST_KEY, {});
-          const arr = Array.isArray(map[oid]) ? map[oid] : [];
-          if (cb.checked && !arr.includes(idx)) arr.push(idx);
-          if (!cb.checked) map[oid] = arr.filter((x) => x !== idx);
-          else map[oid] = arr;
-          writeJson(CHECKLIST_KEY, map);
           cb.closest("label")?.classList.toggle("checked", cb.checked);
+          syncSelectAllLabel(oid);
+          const updateBtn = container.querySelector(`[data-cl-update="${oid}"]`);
+          if (updateBtn) updateBtn.classList.add("sr-cl-btn-dirty");
+        });
+      });
+
+      container.querySelectorAll("[data-cl-select-all]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const oid = btn.dataset.clSelectAll;
+          const boxes = Array.from(container.querySelectorAll(`[data-cl-order="${oid}"]:not(:disabled)`));
+          if (!boxes.length) return;
+          const nextChecked = !boxes.every((b) => b.checked);
+          boxes.forEach((cb) => {
+            cb.checked = nextChecked;
+            cb.closest("label")?.classList.toggle("checked", nextChecked);
+          });
+          syncSelectAllLabel(oid);
+          const updateBtn = container.querySelector(`[data-cl-update="${oid}"]`);
+          if (updateBtn) updateBtn.classList.add("sr-cl-btn-dirty");
+        });
+      });
+
+      container.querySelectorAll("[data-cl-update]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const oid = btn.dataset.clUpdate;
+          const boxes = Array.from(container.querySelectorAll(`[data-cl-order="${oid}"]`));
+          const checkedIndices = boxes.filter((b) => b.checked).map((b) => Number(b.dataset.clIdx));
+          const map = readJson(CHECKLIST_KEY, {});
+          map[oid] = checkedIndices;
+          writeJson(CHECKLIST_KEY, map);
+          btn.classList.remove("sr-cl-btn-dirty");
+          showToast(`Checklist updated (${checkedIndices.length}/${boxes.length} items).`);
         });
       });
     }
@@ -2047,7 +2135,15 @@
       const deliveries = (lastSourceData?.my_carrier_orders || [])
         .filter((o) => !ACTIVE_STATUSES.has(o.status))
         .map((o) => ({ kind: "delivery", order: o }));
-      const items = pastFilter === "wishes" ? wishes : pastFilter === "deliveries" ? deliveries : [...wishes, ...deliveries];
+      const allPast = [...wishes, ...deliveries];
+      const reviewItems = allPast.filter(({ order: o }) => o.status === "MANUAL_REVIEW");
+      const items = pastFilter === "review"
+        ? reviewItems
+        : pastFilter === "wishes"
+          ? wishes.filter(({ order: o }) => o.status !== "MANUAL_REVIEW")
+          : pastFilter === "deliveries"
+            ? deliveries.filter(({ order: o }) => o.status !== "MANUAL_REVIEW")
+            : allPast;
       document.getElementById("pastSummary").textContent = `${items.length} ${items.length === 1 ? "item" : "items"}`;
       if (!items.length) {
         listEl.innerHTML = `<div class="sr-empty">No past activity yet. Fulfilled wishes &amp; deliveries appear here!</div>`;
@@ -2224,6 +2320,89 @@
     });
     document.getElementById("santaSaveBtn").addEventListener("click", () => saveSantaStatus(true));
 
+    /* ---------------- Expired Wish Blocking Modal ---------------- */
+    let activeExpiredOrder = null;
+    function getDismissedExpiredIds() {
+      try {
+        return new Set(JSON.parse(localStorage.getItem("sr_dismissed_expired") || "[]"));
+      } catch {
+        return new Set();
+      }
+    }
+    function markExpiredDismissed(orderId) {
+      const s = getDismissedExpiredIds();
+      s.add(orderId);
+      try { localStorage.setItem("sr_dismissed_expired", JSON.stringify([...s].slice(-100))); } catch {}
+    }
+    function showExpiredWishBlockingModal(o) {
+      if (!o || !o.order_id || getDismissedExpiredIds().has(o.order_id)) return;
+      activeExpiredOrder = o;
+      const overlay = document.getElementById("expiredWishOverlay");
+      const details = document.getElementById("expiredWishDetails");
+      const prevWait = Number(o.accumulated_wait_minutes || 0);
+      const curWait = Number.isInteger(o.created_at) && Number.isInteger(lastReceiverData?.now)
+        ? Math.max(0, lastReceiverData.now - o.created_at)
+        : 5;
+      const waitDisplay = prevWait > 0
+        ? `${prevWait}m + ${curWait}m = ${prevWait + curWait}m`
+        : `${curWait}m`;
+      const uidLabel = o.wait_id ? `#${o.wait_id}` : o.order_id;
+      details.innerHTML = `
+        <div><strong>${esc(o.food)}</strong></div>
+        <div class="muted" style="margin-top:4px;">${esc(o.canteen)} → <strong>${esc(o.location)}</strong></div>
+        <div style="margin-top:6px;">Unique ID: <strong class="mono">${esc(uidLabel)}</strong></div>
+        <div style="margin-top:4px;">Total Wait Time: <strong>${esc(waitDisplay)}</strong></div>
+      `;
+      overlay.hidden = false;
+    }
+    document.getElementById("expiredCloseBtn").addEventListener("click", () => {
+      if (activeExpiredOrder) markExpiredDismissed(activeExpiredOrder.order_id);
+      activeExpiredOrder = null;
+      document.getElementById("expiredWishOverlay").hidden = true;
+      showToast("Saved to Profile / Past Activity history. You can retry anytime.");
+    });
+    document.getElementById("expiredRetryBtn").addEventListener("click", async () => {
+      const orig = activeExpiredOrder;
+      if (!orig) return;
+      markExpiredDismissed(orig.order_id);
+      activeExpiredOrder = null;
+      document.getElementById("expiredWishOverlay").hidden = true;
+      const me = lastReceiverData?.me;
+      const phone = (me?.contact_number || orig.receiver_contact || "").trim();
+      if (!phone) {
+        retryingOrderId = orig.order_id;
+        showToast("Add your phone number in Profile, then submit your retry.", true);
+        openProfileModal();
+        return;
+      }
+      try {
+        await syncRealClockIfNeeded(true);
+        const nowStr = currentHHMM();
+        await apiPost("/api/orders", {
+          receiver_id: session.student_id,
+          food: orig.food,
+          canteen: orig.canteen || "Main Canteen",
+          location: orig.location,
+          earliest_delivery: nowStr,
+          latest_delivery: addMinsHHMM(nowStr, 25),
+          contact_number: phone,
+          auto_expire_minutes: 5,
+          retry_of_order_id: orig.order_id,
+        });
+        showBigEventPopup({
+          icon: "↻",
+          title: "Wish retried!",
+          subtitle: `${orig.food} · Unique ID #${orig.wait_id || orig.order_id} priority wait carried over`,
+          tone: "gold",
+          chime: "confirm",
+          tag: "wish-retried",
+        });
+        pollAll();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+
     /* ---------------- Main Render ---------------- */
     function renderAll() {
       if (!session || !lastSourceData || !lastReceiverData) return;
@@ -2296,6 +2475,7 @@
               confetti: true,
             });
           } else if (o.status === "EXPIRED") {
+            showExpiredWishBlockingModal(o);
             showBigEventPopup({
               icon: "⏱",
               title: "Wish expired — no Santa accepted in 5 min",
@@ -2503,9 +2683,25 @@
       const dCard = document.getElementById("santaActiveDeliveryCard");
       const dBox = document.getElementById("santaActiveDeliveryList");
       dCard.hidden = activeDeliveries.length === 0;
+      dCard.style.order = activeDeliveries.length > 0 ? "-2" : "";
       if (activeDeliveries.length > 0 && !isEditingInside(dBox)) {
         dBox.innerHTML = activeDeliveries.map(renderSantaDeliveryCard).join("");
         wireSantaActions(dBox);
+      }
+
+      // Full-screen blocking modal for urgent pending cancellation requests
+      const pendingCancels = activeAll.filter((o) => o.status === "CANCEL_REQUESTED");
+      const cancelOverlay = document.getElementById("cancelRequestOverlay");
+      const cancelBody = document.getElementById("cancelRequestBody");
+      if (pendingCancels.length > 0) {
+        const co = pendingCancels[0];
+        cancelBody.innerHTML = `
+          <div style="margin-bottom:8px;"><strong>${esc(co.food)}</strong> · <span class="muted">${esc(co.canteen)} → ${esc(co.location)}</span></div>
+          ${cancellation.render(co.order_id)}
+        `;
+        cancelOverlay.hidden = false;
+      } else {
+        cancelOverlay.hidden = true;
       }
 
       renderPastActivity();

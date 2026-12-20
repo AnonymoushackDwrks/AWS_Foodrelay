@@ -701,6 +701,37 @@
   border-color: rgba(33, 160, 104, 0.45);
   background: rgba(33, 160, 104, 0.1);
 }
+.sr-order-checklist-wrap {
+  margin-top: 6px;
+}
+.sr-order-checklist-wrap.sr-order-checklist--locked {
+  opacity: 0.52;
+  filter: grayscale(0.8);
+}
+.sr-order-checklist-wrap.sr-order-checklist--locked label {
+  cursor: not-allowed;
+  background: rgba(15, 23, 42, 0.45);
+}
+.sr-order-checklist-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+.sr-order-checklist-lock-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.sr-cl-btn-dirty {
+  box-shadow: 0 0 0 2px rgba(245, 196, 81, 0.45);
+}
 
 /* Time Input Trigger Buttons */
 .sr-time-trigger {
