@@ -245,6 +245,7 @@
             <form id="wishForm" style="display:flex; flex-direction:column; gap:11px;">
               <div>
                 <label for="wLocation">Drop Point *</label>
+                <div class="sr-spot-chips" id="wishDropChips" style="margin-bottom:6px;"></div>
                 <input id="wLocation" placeholder="Uses your profile address" required />
               </div>
 
@@ -320,6 +321,7 @@
               </div>
               <div>
                 <label for="sHeading">Heading To (optional)</label>
+                <div class="sr-spot-chips" id="santaDropChips" style="margin-bottom:6px;"></div>
                 <input id="sHeading" placeholder="e.g. Block A / H3 Gate" />
               </div>
             </div>
@@ -344,6 +346,15 @@
               <span class="badge badge-offered">OFFERED</span>
             </div>
             <div id="santaOffersList"></div>
+          </section>
+
+          <!-- Anonymous Demand Pulse -->
+          <section class="sr-section-card demand-pulse" id="santaDemandPulseCard" hidden>
+            <div class="sr-section-head">
+              <h2 class="sr-section-title">📈 Demand Pulse</h2>
+              <span class="badge tier-good">Unserved Spots</span>
+            </div>
+            <ul id="santaDemandPulseList" class="demand-pulse-list"></ul>
           </section>
 
           <!-- 2. TOP: Open Wishes -->
@@ -454,6 +465,7 @@
         <button type="button" class="toggle-chip" data-sound-toggle aria-pressed="true"><span data-toggle-label>Chimes on</span></button>
         <button type="button" class="toggle-chip" data-music-toggle aria-pressed="true"><span data-toggle-label>🎵 Music on</span></button>
         <button type="button" class="sm" id="testNotifBtn">🔔 Test Alert</button>
+        <a class="sm badge" href="/monitor" target="_blank" rel="noopener">📊 Monitor</a>
       </div>
       <button type="button" class="danger sm" id="signOutBtn">Sign Out</button>
     </div>
@@ -1759,6 +1771,12 @@
       const foodArt = typeof santaFoodIcon === "function" ? santaFoodIcon(o.food) : "";
       const wisherName = o.receiver_display_name || o.receiver_id;
       const checklistHtml = renderInteractiveChecklist(o.order_id, o.food, true);
+      const delayBanner = o.kitchen_delay_note
+        ? `<div class="delay-note">⏱ Delayed until <strong>${esc(o.kitchen_delayed_until_hhmm)}</strong>: ${esc(o.kitchen_delay_note)}</div>`
+        : "";
+      const thermalBanner = o.thermal_warning
+        ? `<div class="thermal-warning"><strong>Warmth alert</strong> ${esc(typeof o.thermal_warning === "string" ? o.thermal_warning : "Carry ETA exceeds hot-food freshness window.")}</div>`
+        : "";
       let controls = "";
       if (o.status === "ACCEPTED") {
         controls = `
@@ -1808,6 +1826,8 @@
             <span class="badge badge-${esc(String(o.status).toLowerCase())}">${esc(friendlyStatus(o.status))}</span>
           </div>
           ${checklistHtml}
+          ${delayBanner}
+          ${thermalBanner}
           ${controls}
           ${chat.renderButton(o.order_id)}
         </article>
@@ -2377,6 +2397,18 @@
       const offers = readIncomingOffers(lastSourceData, session.student_id);
       const offersCard = document.getElementById("santaOffersCard");
       const offersList = document.getElementById("santaOffersList");
+
+      // Demand Pulse (anonymous unserved demand nudge)
+      const pulseRows = Array.isArray(lastSourceData.demand_pulse) ? lastSourceData.demand_pulse : [];
+      const pulseCard = document.getElementById("santaDemandPulseCard");
+      const pulseList = document.getElementById("santaDemandPulseList");
+      if (pulseCard && pulseList) {
+        pulseCard.hidden = pulseRows.length === 0;
+        pulseList.innerHTML = pulseRows.map((row) =>
+          `<li><strong>${esc(row.canteen)} → ${esc(row.location)}</strong>
+            <span>${esc(row.open_count)} open ${row.open_count === 1 ? "wish" : "wishes"} · ${esc(row.potential_points)} pts</span></li>`
+        ).join("");
+      }
       offersCard.hidden = offers.size === 0;
       let newOffer = false;
       for (const o of offers.values()) {
@@ -2506,6 +2538,22 @@
     }
 
     // Boot
+    function renderDropChips(containerId, inputId) {
+      const box = document.getElementById(containerId);
+      const input = document.getElementById(inputId);
+      if (!box || !input || typeof AMRITA_DROP_LOCATIONS === "undefined") return;
+      box.innerHTML = AMRITA_DROP_LOCATIONS.map((loc) =>
+        `<button type="button" class="sr-spot-chip" data-drop="${esc(loc)}">📍 ${esc(loc)}</button>`
+      ).join("");
+      box.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-drop]");
+        if (!btn) return;
+        input.value = btn.dataset.drop;
+        box.querySelectorAll("[data-drop]").forEach((b) => b.classList.toggle("active", b === btn));
+      });
+    }
+    renderDropChips("wishDropChips", "wLocation");
+    renderDropChips("santaDropChips", "sHeading");
     renderShopChips("wishShopChips", "wShop", () => { showAllSpots = false; renderCatalog(); });
     renderShopChips("santaShopChips", "sPickup", (spot) => {
       if (lastSourceData?.active_source?.active) saveSantaStatus(true);

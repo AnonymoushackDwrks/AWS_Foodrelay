@@ -9,17 +9,77 @@ function esc(value) {
     .replaceAll("'", "&#39;");
 }
 
+const WISHER_IDS = ["ST01", "ST02", "ST03", "ST07", "ST08", "ST09"];
+const SANTA_IDS = ["ST04", "ST05", "ST06", "ST10", "ST11", "ST12"];
+
 const STUDENT_ROLE_LABELS = {
-  ST01: "R01",
-  ST02: "R02",
-  ST03: "R03",
-  ST04: "S01",
-  ST05: "S02",
-  ST06: "S03",
+  ST01: "W1",
+  ST02: "W2",
+  ST03: "W3",
+  ST07: "W4",
+  ST08: "W5",
+  ST09: "W6",
+  ST04: "S1",
+  ST05: "S2",
+  ST06: "S3",
+  ST10: "S4",
+  ST11: "S5",
+  ST12: "S6",
 };
+
+const AMRITA_CAMPUS_SPOTS = [
+  "Main Canteen",
+  "IT Canteen (AB3)",
+  "MBA Canteen",
+  "Night Canteen",
+  "Library Kiosk",
+  "Campus Store",
+  "Stationery",
+  "Pharmacy",
+];
+
+const AMRITA_DROP_LOCATIONS = [
+  "H3 Gate",
+  "Library",
+  "AB1",
+  "AB3",
+  "Hostel A",
+  "Hostel B",
+];
 
 function studentDisplayLabel(id) {
   return STUDENT_ROLE_LABELS[id] || id;
+}
+
+function simulatorRoleBadge(id) {
+  const clean = String(id || "");
+  if (!clean) return "—";
+  const label = STUDENT_ROLE_LABELS[clean];
+  return label ? `${label} (${clean})` : clean;
+}
+
+function addMinutesHHMM(hhmm, addMins) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm || "").trim());
+  const now = new Date();
+  const base = m
+    ? Math.min(23 * 60 + 59, Number(m[1]) * 60 + Number(m[2]))
+    : now.getHours() * 60 + now.getMinutes();
+  const total = Math.max(0, Math.min(23 * 60 + 59, base + Number(addMins || 0)));
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+}
+
+function simulatorChipsForRole(students, role, currentId) {
+  const list = Array.isArray(students) ? students : [];
+  const allowed = role === "source" ? SANTA_IDS : WISHER_IDS;
+  const byId = new Map(list.map((s) => [s.student_id, s]));
+  const ordered = [];
+  for (const sid of allowed) {
+    if (byId.has(sid)) ordered.push(byId.get(sid));
+  }
+  if (currentId && byId.has(currentId) && !allowed.includes(currentId)) {
+    ordered.unshift(byId.get(currentId));
+  }
+  return ordered.length ? ordered : list;
 }
 
 function showToast(message, isError = false) {

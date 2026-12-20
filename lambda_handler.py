@@ -23,6 +23,7 @@ from gps_radar import (
     clear_gps_for_all_orders,
     clear_gps_for_order,
     get_gps_status_for_student,
+    get_monitor_gps_summary,
     parse_env_bool,
     stop_gps_sharing,
     update_gps_location,
@@ -286,7 +287,13 @@ def handle_event(
             if path == "/api/view/receiver":
                 return _json_response(200, {"ok": True, "data": engine.get_receiver_view(qs.get("student_id", "ST01"))}, backend_mode=backend_mode)
             if path == "/api/view/monitor":
-                return _json_response(200, {"ok": True, "data": engine.get_monitor_view()}, backend_mode=backend_mode)
+                monitor_data = engine.get_monitor_view()
+                monitor_data["gps_by_order"] = (
+                    get_monitor_gps_summary(engine, active_gps_store)
+                    if active_gps_enabled
+                    else {}
+                )
+                return _json_response(200, {"ok": True, "data": monitor_data}, backend_mode=backend_mode)
             if path == "/api/snapshot":
                 return _json_response(200, {"ok": True, "data": {"version": version, "snapshot": engine.to_snapshot()}}, backend_mode=backend_mode)
             if path == "/api/audit/verify":
@@ -364,6 +371,7 @@ def handle_event(
             return _json_response(200, {"ok": True, "data": radar}, backend_mode=backend_mode)
 
         if path == "/api/demo/scenario":
+            clear_gps_for_all_orders(engine, active_gps_store)
             result = run_demo_scenario(engine, str(body.get("scenario", "")))
             payload = {"ok": True, "data": result}
         elif path == "/api/orders":

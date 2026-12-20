@@ -555,6 +555,21 @@ class TestGpsHttpAndAwsIntegration(unittest.TestCase):
             st, _ = post("/api/reset", {})
             self.assertEqual(st, 200)
             self.assertIsNone(gps_store.get(oid2))
+
+            # Order Placed (Random) scenario activates S1..S6 and places W1..W6 orders with matching & non-matching destinations
+            st, rand_res = post("/api/demo/scenario", {"scenario": "order_placed_random"})
+            self.assertEqual(st, 200)
+            self.assertEqual(len(rand_res["data"]["santas"]), 6)
+            self.assertEqual(len(rand_res["data"]["orders"]), 6)
+            self.assertGreaterEqual(rand_res["data"]["matched_count"], 4)
+            s_dests = {s["destination"] for s in rand_res["data"]["santas"]}
+            self.assertEqual(len(s_dests), 6)
+
+            _, mon_raw = get("/api/view/monitor")
+            mon_data = json.loads(mon_raw)["data"]
+            self.assertEqual(len(mon_data["sources"]), 6)
+            self.assertEqual(len(mon_data["orders"]), 6)
+            self.assertIn("gps_by_order", mon_data)
         finally:
             server.shutdown()
             server.server_close()
@@ -948,9 +963,31 @@ class TestGpsTwoBrowserEndToEnd(unittest.TestCase):
                     navigator.geolocation.clearWatch = (id) => { if (id === 99) window.__cleared = true; };
                 }""")
                 d_page.click('[data-gps-action="start-watch"]')
-                d_page.click("button.student-chip:has-text('S02')")
+                d_page.click("button.student-chip:has-text('S2')")
                 d_page.wait_for_function("() => window.__cleared === true", timeout=4000)
                 self.assertTrue(d_page.evaluate("() => window.__cleared"))
+
+                # Verify Monitor shows W1..W6, S1..S6, Order Placed (Random), and Live Split Panes without errors
+                m_page = santa_ctx.new_page()
+                m_errs = []
+                m_page.on("pageerror", lambda e: m_errs.append(str(e)))
+                m_page.goto(f"{base}/monitor", wait_until="networkidle")
+                m_page.click("#btnRandomOrders")
+                m_page.wait_for_function(
+                    "() => document.querySelector('#ordersTable')?.textContent?.includes('W1')",
+                    timeout=6000,
+                )
+                m_text = m_page.locator("main").inner_text()
+                self.assertIn("S1", m_text)
+                self.assertIn("S6", m_text)
+                self.assertIn("W1", m_text)
+                self.assertIn("W6", m_text)
+
+                m_page.click("#toggleSplitFramesBtn")
+                m_page.wait_for_timeout(500)
+                self.assertFalse(m_page.locator("#liveSplitFrames").is_hidden())
+                self.assertEqual(m_errs, [])
+                m_page.close()
 
                 denied_ctx.close()
                 receiver_ctx.close()
