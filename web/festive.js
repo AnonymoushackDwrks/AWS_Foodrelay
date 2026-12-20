@@ -225,18 +225,22 @@
     return swRegPromise;
   }
 
-  async function sendBrowserNotification(title, body, tag = `santarelay-${Date.now()}`) {
+  const LIVE_NOTIF_TAG = "santarelay-live-order";
+
+  async function sendBrowserNotification(title, body, tag = LIVE_NOTIF_TAG) {
     try {
       if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
       const isMobile = typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
-      const uniqueTag = `${tag}-${Date.now()}`;
+      // Always reuse one stable tag so the OS overwrites the single live notifier instead of flooding
+      const fixedTag = LIVE_NOTIF_TAG;
 
-      // Desktop (Windows / macOS): native Notification pops Windows bottom-right toast + Action Center
+      // Desktop (Windows / macOS): native Notification overwrites the single live toast in place
       if (!isMobile && typeof Notification === "function") {
         try {
           const n = new Notification(title, {
             body: body || "",
-            tag: uniqueTag,
+            tag: fixedTag,
+            renotify: false,
             silent: false,
           });
           n.onclick = () => { try { global.focus?.(); n.close(); } catch {} };
@@ -246,22 +250,22 @@
         }
       }
 
-      // Mobile (Android Chrome / PWA): Service Worker required for phone top pull-down shade
+      // Mobile (Android Chrome / PWA): Service Worker overwrites the single shade notification
       if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
         const reg = (await registerSantaServiceWorker()) || (await navigator.serviceWorker.ready.catch(() => null));
         if (reg && typeof reg.showNotification === "function") {
           await reg.showNotification(title, {
             body: body || "",
-            tag: uniqueTag,
-            renotify: true,
-            vibrate: [200, 90, 200],
+            tag: fixedTag,
+            renotify: false,
+            vibrate: [120, 60, 120],
             data: { url: "/" },
           });
           return;
         }
       }
       if (typeof Notification === "function") {
-        new Notification(title, { body: body || "", tag: uniqueTag });
+        new Notification(title, { body: body || "", tag: fixedTag, renotify: false });
       }
     } catch {}
   }
@@ -483,15 +487,27 @@
 
     const pct = progressMap[status] ?? 0.1;
     const stepIdx = stepIndexMap[status] ?? 0;
-    const endX = Math.round(32 + (286 - 32) * pct);
-    const sleighX = Math.max(20, Math.min(258, endX - 16));
+
+    // Quadratic Bezier arc from canteen (x=34,y=62) through peak (x=163,y=14) to destination (x=292,y=62)
+    const p0 = { x: 34, y: 62 };
+    const p1 = { x: 163, y: 12 };
+    const p2 = { x: 292, y: 62 };
+    const t = Math.max(0.04, Math.min(1, pct));
+    const mt = 1 - t;
+    const sx = mt * mt * p0.x + 2 * mt * t * p1.x + t * t * p2.x;
+    const sy = mt * mt * p0.y + 2 * mt * t * p1.y + t * t * p2.y;
+    const q1x = p0.x + (p1.x - p0.x) * t;
+    const q1y = p0.y + (p1.y - p0.y) * t;
+    const sleighX = Math.round(sx - 20);
+    const sleighY = Math.round(sy - 20);
+
     const etaText = order.expected_delivery_time_hhmm
       ? `ETA ${safeEsc(order.expected_delivery_time_hhmm)}`
       : order.earliest_delivery_hhmm
         ? `${safeEsc(order.earliest_delivery_hhmm)}–${safeEsc(order.latest_delivery_hhmm)}`
         : "Route preview";
 
-    const steps = ["Placed", "Matched", "Billed", "On way", "Done"];
+    const steps = ["Placed", "Matched", "Billed", "On the way", "Done"];
     const stepperHtml = steps.map((s, i) => {
       const cls = i < stepIdx || status === "DELIVERED" ? "done" : i === stepIdx ? "active" : "";
       return `<div class="step-node ${cls}"><div class="step-bar"></div><span>${s}</span></div>`;
@@ -503,44 +519,91 @@
 
     const safeId = String(order?.order_id || "x").replace(/[^a-zA-Z0-9_-]/g, "") || "x";
     return `
-      <div class="tracking-route-card" aria-label="Simulated delivery route">
+      <div class="tracking-route-card" aria-label="Santa delivery route" style="background:linear-gradient(180deg,#081326 0%,#0E203C 100%);border:1px solid rgba(103,232,249,0.28);box-shadow:0 10px 28px rgba(0,0,0,0.35);">
         <div class="tracking-route-top">
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
             <span class="tracking-eta">${etaText}</span>
-            <span class="tracking-status-note">${safeEsc(labelMap[status] || status)}</span>
+            <span class="tracking-status-note" style="color:#67E8F9;">● ${safeEsc(labelMap[status] || status)}</span>
             ${typingHtml}
           </div>
-          <span class="sim-tag">Simulated route</span>
+          <span class="sim-tag">Live Route</span>
         </div>
-        <svg viewBox="0 0 326 64" style="width:100%;height:62px;display:block;" aria-hidden="true">
+        <svg viewBox="0 0 326 84" style="width:100%;height:84px;display:block;border-radius:10px;margin:4px 0 6px;" aria-hidden="true">
           <defs>
+            <linearGradient id="sky_${safeId}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#071225"></stop>
+              <stop offset="70%" stop-color="#11284A"></stop>
+              <stop offset="100%" stop-color="#17335C"></stop>
+            </linearGradient>
+            <linearGradient id="arcGlow_${safeId}" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#34D399"></stop>
+              <stop offset="65%" stop-color="#67E8F9"></stop>
+              <stop offset="100%" stop-color="#F5C451"></stop>
+            </linearGradient>
             <radialGradient id="routeGlow_${safeId}" cx="50%" cy="50%" r="55%">
-              <stop offset="0%" stop-color="#F5C451" stop-opacity="0.45"></stop>
+              <stop offset="0%" stop-color="#F5C451" stop-opacity="0.5"></stop>
               <stop offset="100%" stop-color="#F5C451" stop-opacity="0"></stop>
             </radialGradient>
+            <radialGradient id="canteenGlow_${safeId}" cx="50%" cy="50%" r="55%">
+              <stop offset="0%" stop-color="#FBBF24" stop-opacity="0.4"></stop>
+              <stop offset="100%" stop-color="#FBBF24" stop-opacity="0"></stop>
+            </radialGradient>
           </defs>
-          <!-- Remaining dotted trail -->
-          <path d="M ${endX} 42 L 290 42" fill="none" stroke="#BCCBDE" stroke-width="2" stroke-dasharray="4 4" stroke-linecap="round" opacity="0.5"></path>
-          <!-- Completed cyan trail -->
-          <path d="M 30 42 L ${endX} 42" fill="none" stroke="#67E8F9" stroke-width="3.2" stroke-linecap="round"></path>
-          <!-- Left Endpoint: Canteen -->
-          <rect x="14" y="28" width="24" height="22" rx="4" fill="#1D2E4B" stroke="#2B3F60" stroke-width="1"></rect>
-          <circle cx="26" cy="42" r="4" fill="#67E8F9"></circle>
-          <path d="M 20 34 H 32" stroke="#BCCBDE" stroke-width="1.6" stroke-linecap="round"></path>
-          <!-- Tiny Red Sleigh Marker -->
-          <g class="${status === "DELIVERING" ? "sleigh-float" : ""}" transform="translate(${sleighX}, 18)">
-            <path d="M 2 22 L 24 22 C 27 22, 28 19, 26 17.5" fill="none" stroke="#F5C451" stroke-width="1.8" stroke-linecap="round"></path>
-            <line x1="8" y1="19" x2="8" y2="22" stroke="#F5C451" stroke-width="1.4"></line>
-            <line x1="18" y1="19" x2="18" y2="22" stroke="#F5C451" stroke-width="1.4"></line>
-            <path d="M 3 12 L 9 12 L 12 15 L 22 15 L 24 11 L 26 11 L 23 19 L 5 19 Z" fill="#D9414E"></path>
-            <rect x="13" y="9" width="6" height="6" rx="1" fill="#F5C451"></rect>
+          <!-- Midnight Starry Sky -->
+          <rect width="326" height="84" rx="10" fill="url(#sky_${safeId})"></rect>
+          <circle cx="52" cy="14" r="1.1" fill="#F8FAFC" opacity="0.7"></circle>
+          <circle cx="98" cy="22" r="0.9" fill="#BAE6FD" opacity="0.65"></circle>
+          <circle cx="142" cy="10" r="1.2" fill="#F8FAFC" opacity="0.8"></circle>
+          <circle cx="204" cy="18" r="1.0" fill="#FDE68A" opacity="0.7"></circle>
+          <circle cx="246" cy="12" r="1.1" fill="#F8FAFC" opacity="0.75"></circle>
+          <circle cx="272" cy="24" r="0.8" fill="#BAE6FD" opacity="0.6"></circle>
+          <!-- Distant Mountains & Pine Silhouettes -->
+          <path d="M0 72 Q65 44 132 64 T264 58 T326 68 L326 84 L0 84 Z" fill="#0B1B33" opacity="0.75"></path>
+          <polygon points="62,68 68,48 74,68" fill="#0E2540"></polygon>
+          <polygon points="74,70 79,54 84,70" fill="#0C2038"></polygon>
+          <polygon points="242,70 248,50 254,70" fill="#0E2540"></polygon>
+          <polygon points="256,69 261,55 266,69" fill="#0C2038"></polygon>
+          <!-- Remaining Dashed Flight Arc -->
+          <path d="M ${p0.x} ${p0.y} Q ${p1.x} ${p1.y} ${p2.x} ${p2.y}" fill="none" stroke="#94A3B8" stroke-width="2" stroke-dasharray="4 4" stroke-linecap="round" opacity="0.45"></path>
+          <!-- Completed Glowing Cyan-to-Gold Arc -->
+          <path d="M ${p0.x} ${p0.y} Q ${q1x.toFixed(1)} ${q1y.toFixed(1)} ${sx.toFixed(1)} ${sy.toFixed(1)}" fill="none" stroke="url(#arcGlow_${safeId})" stroke-width="5.5" stroke-linecap="round" opacity="0.28"></path>
+          <path d="M ${p0.x} ${p0.y} Q ${q1x.toFixed(1)} ${q1y.toFixed(1)} ${sx.toFixed(1)} ${sy.toFixed(1)}" fill="none" stroke="url(#arcGlow_${safeId})" stroke-width="2.8" stroke-linecap="round"></path>
+          <!-- Left Endpoint: Warm Canteen Cottage -->
+          <circle cx="30" cy="60" r="24" fill="url(#canteenGlow_${safeId})"></circle>
+          <polygon points="10,48 28,34 46,48" fill="#7F1D1D"></polygon>
+          <rect x="13" y="47" width="30" height="22" rx="2" fill="#1E293B" stroke="#F5C451" stroke-width="0.9" stroke-opacity="0.5"></rect>
+          <rect x="18" y="53" width="8" height="9" rx="1" fill="#FDE68A"></rect>
+          <rect x="30" y="53" width="8" height="9" rx="1" fill="#FBBF24"></rect>
+          <circle cx="34" cy="62" r="4" fill="#67E8F9" stroke="#081326" stroke-width="1.2"></circle>
+          <!-- Right Endpoint: Destination Amber Building -->
+          <circle cx="296" cy="54" r="26" fill="url(#routeGlow_${safeId})"></circle>
+          <polygon points="274,40 296,26 318,40" fill="#1E3A5F"></polygon>
+          <rect x="278" y="38" width="36" height="32" rx="3" fill="#162844" stroke="#F5C451" stroke-width="0.9" stroke-opacity="0.55"></rect>
+          <rect x="285" y="45" width="7" height="8" rx="1" fill="#FDE68A"></rect>
+          <rect x="300" y="45" width="7" height="8" rx="1" fill="#FDE68A"></rect>
+          <rect x="292" y="56" width="8" height="14" rx="1" fill="#F5C451"></rect>
+          <circle cx="292" cy="62" r="4" fill="#F5C451" stroke="#081326" stroke-width="1.2"></circle>
+          <!-- Santa Sleigh + Reindeer + Sparkle Trail -->
+          <g class="${status === "DELIVERING" ? "sleigh-float" : ""}" transform="translate(${sleighX}, ${sleighY})">
+            <circle cx="-2" cy="18" r="1.3" fill="#FDE68A" opacity="0.85"></circle>
+            <circle cx="-7" cy="20" r="0.9" fill="#67E8F9" opacity="0.7"></circle>
+            <circle cx="-11" cy="17" r="0.8" fill="#FDE68A" opacity="0.6"></circle>
+            <!-- Gold runners -->
+            <path d="M 1 20 L 22 20 C 26 20, 27 17, 24 15.5" fill="none" stroke="#F5C451" stroke-width="1.8" stroke-linecap="round"></path>
+            <line x1="7" y1="17" x2="7" y2="20" stroke="#F5C451" stroke-width="1.3"></line>
+            <line x1="17" y1="17" x2="17" y2="20" stroke="#F5C451" stroke-width="1.3"></line>
+            <!-- Red sleigh body & gift bag -->
+            <path d="M 2 10 L 8 10 L 11 13 L 21 13 L 23 9 L 25 9 L 22 17 L 4 17 Z" fill="#D9414E"></path>
+            <rect x="5" y="6" width="5" height="5" rx="1" fill="#F5C451"></rect>
+            <circle cx="15" cy="9" r="3" fill="#FCA5A5"></circle>
+            <path d="M 12 7.5 L 18 7.5 L 15 3.5 Z" fill="#D9414E"></path>
+            <!-- Reins & stylized reindeer -->
+            <line x1="23" y1="12" x2="31" y2="11" stroke="#FDE68A" stroke-width="0.9"></line>
+            <ellipse cx="34" cy="13" rx="5.5" ry="2.6" fill="#B45309"></ellipse>
+            <circle cx="39" cy="9.5" r="2" fill="#D97706"></circle>
+            <path d="M 38.5 7.5 L 37 4.5 M 39.5 7.5 L 41.5 4.8" stroke="#FDE68A" stroke-width="1" stroke-linecap="round"></path>
+            <circle cx="41" cy="9.5" r="1" fill="#EF4444"></circle>
           </g>
-          <!-- Right Endpoint: Destination Amber Window -->
-          <circle cx="298" cy="34" r="22" fill="url(#routeGlow_${safeId})"></circle>
-          <rect x="282" y="16" width="32" height="36" rx="4" fill="#182844" stroke="#2B3F60" stroke-width="1"></rect>
-          <rect x="292" y="24" width="12" height="16" rx="2" fill="#F5C451"></rect>
-          <line x1="298" y1="24" x2="298" y2="40" stroke="#182844" stroke-width="1"></line>
-          <line x1="292" y1="32" x2="304" y2="32" stroke="#182844" stroke-width="1"></line>
         </svg>
         <div class="tracking-endpoints">
           <span>${safeEsc(order.canteen || "Main Canteen")}</span>

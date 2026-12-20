@@ -227,14 +227,17 @@ function injectStyles(doc) {
     }
     .sr-gps-dial {
       position: relative;
-      width: 52px;
-      height: 52px;
-      flex: 0 0 52px;
+      width: 58px;
+      height: 58px;
+      flex: 0 0 58px;
       border-radius: 50%;
       display: grid;
       place-items: center;
-      border: 2px solid rgba(103, 232, 249, 0.48);
-      background: radial-gradient(circle, rgba(103, 232, 249, 0.18), rgba(11, 21, 38, 0.92));
+      border: 2px solid rgba(103, 232, 249, 0.58);
+      box-shadow: 0 0 16px rgba(103, 232, 249, 0.22), inset 0 0 12px rgba(103, 232, 249, 0.14);
+      background:
+        repeating-radial-gradient(circle, rgba(103, 232, 249, 0.14) 0 1px, transparent 1px 11px),
+        radial-gradient(circle, rgba(103, 232, 249, 0.24), rgba(8, 19, 38, 0.96));
     }
     .sr-gps-dial::after {
       content: "";
@@ -340,10 +343,11 @@ function injectStyles(doc) {
     }
     .sr-gps-graph-card {
       margin-top: 10px;
-      padding: 8px 10px;
-      border-radius: 10px;
-      background: rgba(11, 21, 38, 0.72);
-      border: 1px solid rgba(103, 232, 249, 0.2);
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: linear-gradient(180deg, rgba(9, 20, 38, 0.92), rgba(14, 30, 56, 0.85));
+      border: 1px solid rgba(103, 232, 249, 0.28);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
     }
     .sr-gps-graph-head {
       display: flex;

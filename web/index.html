@@ -958,7 +958,7 @@
       popupTimer = setTimeout(() => { box.hidden = true; }, 5200);
       if (chime && typeof playSantaChime === "function") playSantaChime(chime);
       if (confetti && typeof launchSantaConfetti === "function") launchSantaConfetti();
-      if (typeof sendBrowserNotification === "function") sendBrowserNotification(title, subtitle, tag || `sr-${Date.now()}`);
+      if (typeof sendBrowserNotification === "function") sendBrowserNotification(title, subtitle, "santarelay-live-order");
     }
     document.getElementById("eventPopupClose").addEventListener("click", () => {
       document.getElementById("eventPopupBanner").hidden = true;
@@ -1510,7 +1510,8 @@
       const toolbar = editable
         ? `<div class="sr-order-checklist-toolbar">
             <button type="button" class="sm ghost" data-cl-select-all="${esc(orderId)}">${allChecked ? "Clear All" : "Select All"}</button>
-            <button type="button" class="sm primary${hasDraft ? " sr-cl-btn-dirty" : ""}" data-cl-update="${esc(orderId)}">Update Checklist</button>
+            <span class="muted" data-cl-count="${esc(orderId)}" style="font-size:11px;font-weight:700;">${doneList.length}/${parts.length} done</span>
+            <button type="button" class="sm primary${hasDraft ? " sr-cl-btn-dirty" : ""}" data-cl-update="${esc(orderId)}">${hasDraft ? "Update Checklist *" : "Update Checklist"}</button>
           </div>`
         : lockedAfterBill
           ? `<div class="sr-order-checklist-lock-badge">🔒 Locked after billed (read-only)</div>`
@@ -1981,6 +1982,9 @@
 
       const syncSelectAllLabel = (oid) => {
         const boxes = Array.from(container.querySelectorAll(`[data-cl-order="${oid}"]`));
+        const doneCount = boxes.filter((b) => b.checked).length;
+        const countEl = container.querySelector(`[data-cl-count="${oid}"]`);
+        if (countEl) countEl.textContent = `${doneCount}/${boxes.length} done`;
         const selectAllBtn = container.querySelector(`[data-cl-select-all="${oid}"]`);
         if (selectAllBtn && boxes.length) {
           const allChecked = boxes.every((b) => b.checked);
@@ -2026,6 +2030,9 @@
           writeJson(CHECKLIST_KEY, map);
           checklistDrafts.delete(oid);
           btn.classList.remove("sr-cl-btn-dirty");
+          btn.textContent = "✓ Saved";
+          setTimeout(() => { if (btn.isConnected && !btn.classList.contains("sr-cl-btn-dirty")) btn.textContent = "Update Checklist"; }, 1800);
+          syncSelectAllLabel(oid);
           showToast(`Checklist updated (${checkedIndices.length}/${boxes.length} items).`);
         });
       });
@@ -2782,8 +2789,10 @@
         wireSantaActions(dBox);
       }
 
-      // Urgent cancellation overlay (dismissible so OTP/chat/handoff never deadlock)
-      const pendingCancels = activeAll.filter((o) => o.status === "CANCEL_REQUESTED");
+      // Only lock the OPPOSITE party (the recipient of the cancel request), NEVER the requester!
+      const pendingCancels = activeAll.filter(
+        (o) => o.status === "CANCEL_REQUESTED" && o.cancel_requested_by && o.cancel_requested_by !== session?.student_id
+      );
       const cancelOverlay = document.getElementById("cancelRequestOverlay");
       const cancelBody = document.getElementById("cancelRequestBody");
       if (pendingCancels.length > 0) {
