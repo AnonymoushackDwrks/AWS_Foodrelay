@@ -113,14 +113,16 @@ def haversine_meters(lat1: float, lng1: float, lat2: float, lng2: float) -> floa
     return EARTH_RADIUS_M * c
 
 
-def bearing_degrees(lat1: float, lng1: float, lat2: float, lng2: float) -> int:
-    """Initial compass bearing from point 1 toward point 2, rounded to nearest 15°."""
+def bearing_degrees(lat1: float, lng1: float, lat2: float, lng2: float, *, exact: bool = False) -> int:
+    """Initial compass bearing from point 1 toward point 2 (rounded to 15° unless exact=True)."""
     phi1 = math.radians(lat1)
     phi2 = math.radians(lat2)
     d_lambda = math.radians(lng2 - lng1)
     x = math.sin(d_lambda) * math.cos(phi2)
     y = math.cos(phi1) * math.sin(phi2) - math.sin(phi1) * math.cos(phi2) * math.cos(d_lambda)
     raw_deg = (math.degrees(math.atan2(x, y)) + 360.0) % 360.0
+    if exact:
+        return int(round(raw_deg)) % 360
     rounded = int(round(raw_deg / BEARING_ROUND_DEG) * BEARING_ROUND_DEG) % 360
     return rounded
 
@@ -222,8 +224,10 @@ def project_radar_view(
     viewer_role: str,
     now_epoch: float | None = None,
     real_gps_enabled: bool = True,
+    exact_mode: bool = False,
 ) -> dict[str, Any]:
-    """Return privacy-safe radar metrics ONLY — never raw lat/lng coordinates."""
+    """Return privacy-safe radar metrics ONLY unless exact_mode=True in isolated local testing."""
+    use_exact = bool(exact_mode and real_gps_enabled)
     now_ts = int(time.time() if now_epoch is None else now_epoch)
     carrier_sharing = _has_carrier_pin(record)
     receiver_pin_set = _has_receiver_pin(record)
@@ -241,6 +245,7 @@ def project_radar_view(
         "can_share_carrier": can_share_carrier,
         "can_pin_receiver": can_pin_receiver,
         "real_gps_enabled": bool(real_gps_enabled),
+        "exact_mode": use_exact,
         "carrier_sharing": carrier_sharing,
         "receiver_pin_set": receiver_pin_set,
         "distance_m": None,
@@ -266,13 +271,35 @@ def project_radar_view(
         updated_at = int(record["carrier_updated_at"])
         age_seconds = max(0, now_ts - updated_at)
         stale = age_seconds > STALE_AFTER_SECONDS
-        acc_m, acc_label = round_accuracy_band(record.get("carrier_accuracy_m"))
+        raw_acc = record.get("carrier_accuracy_m")
+        if use_exact and raw_acc is not None:
+            acc_m = round(float(raw_acc), 1)
+            acc_label = f"Exact (±{acc_m:g} m)"
+        else:
+            acc_m, acc_label = round_accuracy_band(raw_acc)
         payload["updated_at"] = updated_at
         payload["age_seconds"] = age_seconds
         payload["age_label"] = format_age_label(age_seconds)
         payload["stale"] = stale
         payload["accuracy_m"] = acc_m
         payload["accuracy_label"] = acc_label
+
+    if use_exact and record is not None:
+        exact_debug: dict[str, Any] = {}
+        if carrier_sharing:
+            exact_debug["carrier"] = {
+                "lat": float(record["carrier_lat"]),
+                "lng": float(record["carrier_lng"]),
+                "accuracy_m": record.get("carrier_accuracy_m"),
+            }
+        if receiver_pin_set:
+            exact_debug["receiver"] = {
+                "lat": float(record["receiver_lat"]),
+                "lng": float(record["receiver_lng"]),
+                "accuracy_m": record.get("receiver_accuracy_m"),
+            }
+        if exact_debug:
+            payload["exact_debug"] = exact_debug
 
     if not carrier_sharing and not receiver_pin_set:
         payload["proximity_stage"] = "IDLE"
@@ -313,6 +340,24 @@ def project_radar_view(
     rounded_m, dist_label, stage = round_distance_bucket(raw_dist)
     eta_min, eta_label = estimate_eta_minutes(raw_dist)
 
+    if use_exact:
+        exact_m = round(raw_dist, 1)
+        exact_secs = int(round(raw_dist / WALK_SPEED_MPS))
+        if exact_secs < 60:
+            exact_eta_label = f"{exact_secs}s walk"
+        else:
+            em, es = divmod(exact_secs, 60)
+            exact_eta_label = f"{em}m {es}s walk"
+        dist_out: int | float = exact_m
+        dist_label_out = f"{exact_m:,.1f} m away"
+        eta_min_out: int | float = round(exact_secs / 60.0, 2)
+        eta_label_out = exact_eta_label
+    else:
+        dist_out = rounded_m
+        dist_label_out = dist_label
+        eta_min_out = eta_min
+        eta_label_out = eta_label
+
     start_dist = record.get("start_distance_m")
     if isinstance(start_dist, (int, float)) and start_dist > ARRIVING_RADIUS_M:
         if raw_dist <= ARRIVING_RADIUS_M:
@@ -323,7 +368,11 @@ def project_radar_view(
     else:
         progress = 100 if raw_dist <= ARRIVING_RADIUS_M else 10
 
-    if raw_dist > 25.0:
+    if use_exact and raw_dist >= 1.0:
+        b_deg = bearing_degrees(r_lat, r_lng, c_lat, c_lng, exact=True) if viewer_role == "receiver" else bearing_degrees(c_lat, c_lng, r_lat, r_lng, exact=True)
+        payload["bearing_deg"] = b_deg
+        payload["bearing_label"] = f"{compass_label(b_deg)} ({b_deg}°)"
+    elif raw_dist > 25.0:
         if viewer_role == "receiver":
             b_deg = bearing_degrees(r_lat, r_lng, c_lat, c_lng)
         else:
@@ -333,11 +382,11 @@ def project_radar_view(
 
     payload.update(
         {
-            "distance_m": rounded_m,
-            "distance_label": dist_label,
+            "distance_m": dist_out,
+            "distance_label": dist_label_out,
             "proximity_stage": stage,
-            "eta_min": eta_min,
-            "eta_label": eta_label,
+            "eta_min": eta_min_out,
+            "eta_label": eta_label_out,
             "progress_pct": progress,
         }
     )
@@ -520,6 +569,7 @@ def update_gps_location(
     simulated: bool = False,
     now_epoch: float | None = None,
     real_gps_enabled: bool = True,
+    exact_mode: bool = False,
 ) -> dict[str, Any]:
     """Validate and store the latest GPS pin (overwrites previous; never keeps history)."""
     clean_role = str(role or "").strip().lower()
@@ -572,6 +622,7 @@ def update_gps_location(
         viewer_role=clean_role,
         now_epoch=now_ts,
         real_gps_enabled=real_gps_enabled,
+        exact_mode=exact_mode,
     )
 
 
@@ -584,6 +635,7 @@ def stop_gps_sharing(
     role: str,
     now_epoch: float | None = None,
     real_gps_enabled: bool = True,
+    exact_mode: bool = False,
 ) -> dict[str, Any]:
     """Erase the caller's GPS pin immediately (and delete the record if empty)."""
     clean_role = str(role or "").strip().lower()
@@ -610,6 +662,7 @@ def stop_gps_sharing(
         viewer_role=clean_role,
         now_epoch=now_epoch,
         real_gps_enabled=real_gps_enabled,
+        exact_mode=exact_mode,
     )
 
 
@@ -622,6 +675,7 @@ def get_gps_status_for_student(
     order_id: str | None = None,
     now_epoch: float | None = None,
     real_gps_enabled: bool = True,
+    exact_mode: bool = False,
 ) -> dict[str, Any]:
     """Return privacy-safe radar views ONLY for the caller's active orders."""
     clean_role = str(role or "").strip().lower()
@@ -663,6 +717,7 @@ def get_gps_status_for_student(
                 viewer_role=clean_role,
                 now_epoch=now_ts,
                 real_gps_enabled=real_gps_enabled,
+                exact_mode=exact_mode,
             )
         )
 
@@ -671,6 +726,7 @@ def get_gps_status_for_student(
         "student_id": clean_sid,
         "gps_enabled": True,
         "real_gps_enabled": bool(real_gps_enabled),
+        "exact_mode": bool(exact_mode and real_gps_enabled),
         "server_time": now_ts,
         "stale_after_seconds": STALE_AFTER_SECONDS,
         "orders": items,

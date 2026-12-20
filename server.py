@@ -63,11 +63,26 @@ def make_handler(
     gps_store: GpsStore | None = None,
     gps_enabled: bool | None = None,
     real_gps_enabled: bool | None = None,
+    gps_exact_test: bool | None = None,
 ):
     active_gps_store: GpsStore = gps_store if gps_store is not None else InMemoryGpsStore()
     active_gps_enabled = parse_env_bool("FOODRELAY_GPS_ENABLED", True) if gps_enabled is None else bool(gps_enabled)
     active_real_gps_enabled = parse_env_bool("FOODRELAY_ALLOW_REAL_GPS", True) if real_gps_enabled is None else bool(real_gps_enabled)
+    allow_exact_flag = parse_env_bool("FOODRELAY_GPS_EXACT_TEST", True) if gps_exact_test is None else bool(gps_exact_test)
+    default_exact = parse_env_bool("FOODRELAY_GPS_EXACT_TEST", False) if gps_exact_test is None else bool(gps_exact_test)
     idempotency_cache: dict[tuple[str, str], tuple[int, dict[str, Any]]] = {}
+
+    def resolve_exact_mode(requested: Any) -> bool:
+        if not active_real_gps_enabled or not allow_exact_flag:
+            return False
+        if isinstance(requested, bool):
+            return requested
+        clean = str(requested or "").strip().lower()
+        if clean in {"1", "true", "yes", "on"}:
+            return True
+        if clean in {"0", "false", "no", "off"}:
+            return False
+        return default_exact
 
     def persist_locked() -> None:
         ver, _ = store.load()
@@ -222,6 +237,7 @@ def make_handler(
                             role=role,
                             order_id=order_id,
                             real_gps_enabled=active_real_gps_enabled,
+                            exact_mode=resolve_exact_mode((qs.get("exact") or [None])[0]),
                         )
                         self._send_json(HTTPStatus.OK, {"ok": True, "data": data})
                         return
@@ -589,6 +605,7 @@ def make_handler(
                             accuracy_m=body.get("accuracy_m"),
                             simulated=bool(body.get("simulated", False)),
                             real_gps_enabled=active_real_gps_enabled,
+                            exact_mode=resolve_exact_mode(body.get("exact")),
                         )
                         self._send_json(HTTPStatus.OK, {"ok": True, "data": radar})
                         return
@@ -604,6 +621,7 @@ def make_handler(
                             order_id=body.get("order_id", ""),
                             role=body.get("role", ""),
                             real_gps_enabled=active_real_gps_enabled,
+                            exact_mode=resolve_exact_mode(body.get("exact")),
                         )
                         self._send_json(HTTPStatus.OK, {"ok": True, "data": radar})
                         return
@@ -636,6 +654,7 @@ def create_server(
     gps_store: GpsStore | None = None,
     gps_enabled: bool | None = None,
     real_gps_enabled: bool | None = None,
+    gps_exact_test: bool | None = None,
 ) -> ThreadingHTTPServer:
     shared_engine = engine if engine is not None else RelayEngine()
     shared_store = store if store is not None else InMemoryStore()
@@ -657,6 +676,7 @@ def create_server(
         gps_store=shared_gps_store,
         gps_enabled=gps_enabled,
         real_gps_enabled=resolved_real_gps,
+        gps_exact_test=gps_exact_test,
     )
     return ThreadingHTTPServer((host, port), handler)
 
