@@ -116,6 +116,21 @@ def make_handler(engine: RelayEngine, lock: threading.Lock, store: StateStore):
             path = parsed.path.rstrip("/") or "/"
             qs = parse_qs(parsed.query)
 
+            if path == "/sw.js":
+                sw_path = WEB_DIR / "sw.js"
+                if not sw_path.is_file():
+                    self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Not found"})
+                    return
+                data = sw_path.read_bytes()
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "application/javascript; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Service-Worker-Allowed", "/")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+
             if path in PAGE_ROUTES:
                 self._send_file(WEB_DIR / PAGE_ROUTES[path])
                 return
@@ -203,6 +218,7 @@ def make_handler(engine: RelayEngine, lock: threading.Lock, store: StateStore):
                             contact_number=body.get("contact_number", ""),
                             canteen=body.get("canteen", DEFAULT_CANTEEN),
                             auto_expire_minutes=body.get("auto_expire_minutes"),
+                            retry_of_order_id=body.get("retry_of_order_id"),
                         )
                         persist_locked()
                         self._send_cached_or_json(HTTPStatus.CREATED, {"ok": True, "order_id": order.order_id}, cache_key)

@@ -166,6 +166,15 @@
     </header>
 
     <main class="sr-main">
+      <!-- Prominent Phone Notification Center Toggle Banner -->
+      <div id="phoneNotifBanner" class="sr-notif-toggle-bar" hidden>
+        <div style="font-size:12.5px; line-height:1.35;">
+          <strong style="color:var(--frost-cyan);">🔔 Phone Notification Center</strong><br />
+          <span class="muted" id="phoneNotifBannerSub">Turn ON to get live alerts for wishes, OTP, and messages in your phone pull-down bar.</span>
+        </div>
+        <button type="button" class="sm primary" id="phoneNotifEnableBtn">Turn On Alerts</button>
+      </div>
+
       <!-- ==================== HOME TAB (ACTIVE ONLY) ==================== -->
       <div id="tabHome" style="display:flex; flex-direction:column; gap:14px;">
 
@@ -597,11 +606,14 @@
     </form>
   </dialog>
 
+  <!-- Tap-Outside Backdrop for Easy Chat Close -->
+  <div id="chatBackdrop" class="sr-chat-backdrop" hidden></div>
+
   <!-- In-App Order Chat Drawer with 5 Common Starter Messages (Point 5) -->
   <aside id="orderChat" class="chat-drawer" aria-labelledby="chatTitle" hidden>
     <div class="chat-drawer-header">
       <h2 id="chatTitle"></h2>
-      <button type="button" id="chatClose" class="sm">Close</button>
+      <button type="button" id="chatClose" class="sr-chat-close-btn">✕ Close</button>
     </div>
     <div class="chat-content">
       <p id="chatEmpty" class="muted">No messages yet.</p>
@@ -770,6 +782,7 @@
     let prevWishStatuses = new Map();
 
     let activeSantasExpanded = false;
+    let retryingOrderId = null;
     let prevSantaDeliveryStatuses = new Map();
     let prevOpenWishCount = null;
     let popupTimer = null;
@@ -789,8 +802,8 @@
         icon: "🎄",
         title: `Welcome to SantaRelay, ${displayName}!`,
         subtitle: notifOk
-          ? "Notifications are ON — you'll get instant alerts for wishes & Santas."
-          : "In-app alerts are ON (tap 🔔 Alerts to enable system popups).",
+          ? "Phone Notification Center is ON — check your top pull-down bar!"
+          : "Tap 'Turn On Alerts' above for phone pull-down notifications.",
         tone: "pine",
         chime: "near",
       });
@@ -805,17 +818,17 @@
       } catch {}
       showBigEventPopup({
         icon: "🔔",
-        title: "SantaRelay test notification!",
-        subtitle: "Your sound, popups, and alerts are working.",
+        title: "SantaRelay Phone Alert Test!",
+        subtitle: "Check your phone's notification shade — live alerts are working.",
         tone: "cyan",
         chime: "near",
       });
     });
 
     /* =====================================================================
-       POINT 6: BIG-CHANGE EVENT POPUPS + NATIVE NOTIFICATIONS
+       POINT 6: BIG-CHANGE EVENT POPUPS + PHONE NOTIFICATION CENTER
        ===================================================================== */
-    function showBigEventPopup({ icon = "🔔", title, subtitle = "", tone = "gold", chime = "confirm", confetti = false }) {
+    function showBigEventPopup({ icon = "🔔", title, subtitle = "", tone = "gold", chime = "confirm", confetti = false, tag = "" }) {
       const box = document.getElementById("eventPopupBanner");
       document.getElementById("eventPopupIcon").textContent = icon;
       document.getElementById("eventPopupTitle").textContent = title;
@@ -826,7 +839,7 @@
       popupTimer = setTimeout(() => { box.hidden = true; }, 5200);
       if (chime && typeof playSantaChime === "function") playSantaChime(chime);
       if (confetti && typeof launchSantaConfetti === "function") launchSantaConfetti();
-      if (typeof sendBrowserNotification === "function") sendBrowserNotification(title, subtitle);
+      if (typeof sendBrowserNotification === "function") sendBrowserNotification(title, subtitle, tag || `sr-${Date.now()}`);
     }
     document.getElementById("eventPopupClose").addEventListener("click", () => {
       document.getElementById("eventPopupBanner").hidden = true;
@@ -834,17 +847,55 @@
 
     function syncAlertsButton() {
       const btn = document.getElementById("enableAlertsBtn");
-      if (!btn) return;
-      btn.hidden = typeof Notification === "undefined" || Notification.permission !== "default";
+      const banner = document.getElementById("phoneNotifBanner");
+      const bannerBtn = document.getElementById("phoneNotifEnableBtn");
+      const bannerSub = document.getElementById("phoneNotifBannerSub");
+      const supported = typeof Notification !== "undefined";
+      const perm = supported ? Notification.permission : "unsupported";
+      if (btn) btn.hidden = !supported || perm !== "default";
+      if (banner) {
+        banner.hidden = !supported || perm === "granted";
+        if (perm === "denied" && bannerSub && bannerBtn) {
+          bannerSub.textContent = "Notifications are blocked in Chrome site settings — tap the lock icon in URL bar to Allow.";
+          bannerBtn.hidden = true;
+        } else if (bannerBtn) {
+          bannerBtn.hidden = false;
+        }
+      }
     }
-    document.getElementById("enableAlertsBtn")?.addEventListener("click", async () => {
+    async function requestPhoneNotifications() {
       try {
-        await Notification.requestPermission();
+        if (typeof registerSantaServiceWorker === "function") await registerSantaServiceWorker();
+        const res = await Notification.requestPermission();
         syncAlertsButton();
-        if (Notification.permission === "granted") showToast("Push alerts enabled!");
+        if (res === "granted") {
+          showBigEventPopup({
+            icon: "🔔",
+            title: "Phone Notifications Enabled!",
+            subtitle: "Pull down from the top of your screen to see live SantaRelay alerts.",
+            tone: "pine",
+            chime: "near",
+            tag: "sr-enabled",
+          });
+        }
       } catch {}
-    });
+    }
+    document.getElementById("enableAlertsBtn")?.addEventListener("click", requestPhoneNotifications);
+    document.getElementById("phoneNotifEnableBtn")?.addEventListener("click", requestPhoneNotifications);
     syncAlertsButton();
+
+    /* Easy-close chat backdrop & swipe/escape helpers */
+    const chatDrawerEl = document.getElementById("orderChat");
+    const chatBackdropEl = document.getElementById("chatBackdrop");
+    function syncChatBackdrop() {
+      if (chatBackdropEl && chatDrawerEl) chatBackdropEl.hidden = chatDrawerEl.hidden;
+    }
+    if (typeof MutationObserver !== "undefined" && chatDrawerEl) {
+      new MutationObserver(syncChatBackdrop).observe(chatDrawerEl, { attributes: true, attributeFilter: ["hidden"] });
+    }
+    chatBackdropEl?.addEventListener("click", () => {
+      document.getElementById("chatClose")?.click();
+    });
 
     /* =====================================================================
        POINT 2: MINIMIZE / EXPAND ACTIVE RIGHT NOW (BELOW ORDER)
@@ -941,6 +992,7 @@
       prevSantaDeliveryStatuses.clear();
       prevOpenWishCount = null;
       welcomeNotifShownFor = null;
+      retryingOrderId = null;
       chat.reset();
       cancellation.reset();
       try { localStorage.removeItem(SESSION_KEY); } catch {}
@@ -1288,6 +1340,7 @@
     });
     document.getElementById("btnClearBag").addEventListener("click", () => {
       wishBag = [];
+      retryingOrderId = null;
       renderWishBag();
       renderCatalog();
     });
@@ -1644,7 +1697,7 @@
           : (o.status === "OFFERED" ? "Waiting for a Santa to respond…" : `${activeSantas} Santa${activeSantas === 1 ? "" : "s"} active — waiting for accept`);
         body = `
           <div class="${bannerCls}">
-            <span>${bannerMsg}</span>
+            <span>${bannerMsg}${o.wait_id ? ` · <strong>#${esc(o.wait_id)}</strong>` : ""}${o.retry_count > 0 ? ` · Waited ${esc(o.accumulated_wait_minutes || 0)}+m` : ""}</span>
             ${expireNote ? `<span class="sr-expire-timer">${esc(expireNote)}</span>` : ""}
           </div>
           <div class="row" style="justify-content:flex-end;">
@@ -1799,20 +1852,30 @@
         btn.addEventListener("click", async () => {
           const oid = btn.dataset.acceptWish;
           const switchSpot = btn.dataset.acceptSpot || "";
+          const needActivate = btn.dataset.autoActivate === "1";
+          const me = lastSourceData?.me || lastReceiverData?.me;
+          const phone = (me?.contact_number || "").trim();
+          if ((needActivate || switchSpot) && !phone) {
+            showToast("Add your phone number in Profile before accepting.", true);
+            openProfileModal();
+            return;
+          }
           try {
-            if (switchSpot) {
-              const me = lastSourceData?.me || lastReceiverData?.me;
+            if (needActivate || switchSpot) {
+              const targetSpot = switchSpot || document.getElementById("sPickup").value.trim() || "All Spots";
               await apiPost("/api/source/status", {
                 student_id: session.student_id,
                 active: true,
-                canteen: switchSpot,
+                canteen: targetSpot,
                 destination: document.getElementById("sHeading").value.trim(),
                 approx_leave_time: document.getElementById("sLeave").value.trim(),
-                contact_number: (me?.contact_number || "").trim(),
+                contact_number: phone,
                 capacity: 1,
               });
-              document.getElementById("sPickup").value = switchSpot;
-              renderShopChips("santaShopChips", "sPickup", null, true);
+              if (switchSpot) {
+                document.getElementById("sPickup").value = switchSpot;
+                renderShopChips("santaShopChips", "sPickup", null, true);
+              }
             }
             await apiPost("/api/orders/accept", { student_id: session.student_id, order_id: oid });
             showBigEventPopup({
@@ -1821,6 +1884,7 @@
               subtitle: "Head to the pickup spot and mark bought once ordered.",
               tone: "pine",
               chime: "confirm",
+              tag: `accept-${oid}`,
             });
             pollAll();
           } catch (err) { showToast(err.message, true); }
@@ -2023,6 +2087,7 @@
           const orig = pool.find((x) => x.order_id === oid);
           if (!orig) return;
           // Parse items back into multi-item checklist wishBag (NO retyping!)
+          retryingOrderId = orig.order_id;
           wishBag = parseOrderChecklist(orig.food).map((part) => {
             const m = /^(\d+)\s*[×x]\s+(.+)$/i.exec(part);
             return m ? { name: m[2].trim(), qty: Number(m[1]) } : { name: part, qty: 1 };
@@ -2037,7 +2102,9 @@
           setMode("wish");
           setNavTab("home");
           document.getElementById("makeWishCard")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
-          showToast("Loaded into Make a Wish — pick timing & tap Post!");
+          showToast(orig.wait_id
+            ? `Loaded #${orig.wait_id} — your waited priority carries over!`
+            : "Loaded into Make a Wish — pick timing & tap Post!");
         });
       });
       listEl.querySelectorAll("[data-cancel-rate-order]").forEach((btn) => {
@@ -2082,9 +2149,18 @@
           latest_delivery: latest,
           contact_number: phone,
           auto_expire_minutes: 5,
+          retry_of_order_id: retryingOrderId || undefined,
         });
-        showToast(`Wish posted! Expires in 5 min if no Santa accepts.`);
-        if (typeof playSantaChime === "function") playSantaChime("confirm");
+        const retryNote = retryingOrderId ? " (priority wait carried over!)" : "";
+        retryingOrderId = null;
+        showBigEventPopup({
+          icon: "✨",
+          title: `Wish posted!${retryNote}`,
+          subtitle: `${foodSummary} · ${document.getElementById("wShop").value.trim() || "Main Canteen"} → ${document.getElementById("wLocation").value.trim()}`,
+          tone: "gold",
+          chime: "confirm",
+          tag: "wish-posted",
+        });
         wishBag = [];
         renderWishBag();
         renderCatalog();
@@ -2176,12 +2252,14 @@
               chime: "confirm",
             });
           } else if (o.status === "DELIVERING") {
+            const otpNote = o.otp ? `Code: ${o.otp} · ` : "";
             showBigEventPopup({
               icon: "🛷",
               title: `${santaName} is on the way!`,
-              subtitle: `Have your 4-digit code ready at ${o.location}`,
+              subtitle: `${otpNote}Meet at ${o.location}`,
               tone: "cyan",
               chime: "near",
+              tag: `otp-${o.order_id}`,
             });
           } else if (o.status === "DELIVERED") {
             showBigEventPopup({
@@ -2338,9 +2416,20 @@
       } else {
         oBox.innerHTML = openWishes.map((o) => {
           const foodArt = typeof santaFoodIcon === "function" ? santaFoodIcon(o.food) : "";
-          const disabledReason = !src || !src.active ? "Go Active First" : src.remaining_capacity <= 0 ? "Busy with Active Delivery" : "";
+          const isOffline = !src || !src.active;
+          const isBusy = Boolean(src && src.active && src.remaining_capacity <= 0);
           const isOtherSpot = Boolean(o.other_spot);
-          const acceptLabel = disabledReason || (isOtherSpot ? `Pick up from ${o.canteen}` : "Accept Wish");
+          const waited = Number(o.total_waited_minutes || 0);
+          const priorityBadge = (waited > 0 || o.retry_count > 0)
+            ? `<span class="badge badge-priority">⏳ Waited ${waited}m${o.wait_id ? ` · #${esc(o.wait_id)}` : ""}</span>`
+            : (o.wait_id ? `<span class="badge">#${esc(o.wait_id)}</span>` : "");
+          const acceptLabel = isBusy
+            ? "Busy with Active Delivery"
+            : isOffline
+              ? "Go Active & Accept"
+              : isOtherSpot
+                ? `Pick up from ${o.canteen}`
+                : "Accept Wish";
           return `
             <article class="wish-card">
               <div class="wish-card-head">
@@ -2351,7 +2440,10 @@
                     <div class="wish-meta">From <strong>${esc(o.receiver_display_name || o.receiver_id)}</strong> · ★ ${Number(o.receiver_profile?.avg_rating ?? 5).toFixed(1)}${isOtherSpot ? ` · <span style="color:var(--frost-cyan);">At ${esc(o.canteen)}</span>` : ""}</div>
                   </div>
                 </div>
-                <span class="badge badge-open">${esc(o.earliest_delivery_hhmm)}–${esc(o.latest_delivery_hhmm)}</span>
+                <div class="row">
+                  ${priorityBadge}
+                  <span class="badge badge-open">${esc(o.earliest_delivery_hhmm)}–${esc(o.latest_delivery_hhmm)}</span>
+                </div>
               </div>
               <div class="route-pill-box">
                 <div class="route-stops">
@@ -2361,7 +2453,7 @@
                 </div>
               </div>
               <div class="row" style="justify-content:flex-end;">
-                <button type="button" class="success btn-accept-hero" data-accept-wish="${esc(o.order_id)}" ${isOtherSpot ? `data-accept-spot="${esc(o.canteen)}"` : ""} ${disabledReason ? "disabled" : ""}>
+                <button type="button" class="success btn-accept-hero" data-accept-wish="${esc(o.order_id)}" ${isOffline ? 'data-auto-activate="1"' : ""} ${isOtherSpot ? `data-accept-spot="${esc(o.canteen)}"` : ""} ${isBusy ? "disabled" : ""}>
                   ${esc(acceptLabel)}
                 </button>
               </div>

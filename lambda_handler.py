@@ -222,6 +222,11 @@ def handle_event(
         return {"statusCode": 204, "headers": CORS_HEADERS, "body": ""}
 
     if method == "GET" and not path.startswith("/api/"):
+        if path == "/sw.js":
+            res = _serve_web_object("sw.js")
+            if isinstance(res, dict) and isinstance(res.get("headers"), dict):
+                res["headers"]["Service-Worker-Allowed"] = "/"
+            return res
         if path in PAGE_ROUTES:
             return _serve_web_object(PAGE_ROUTES[path])
         if path.startswith("/static/"):
@@ -297,6 +302,7 @@ def handle_event(
                 contact_number=body.get("contact_number", ""),
                 canteen=body.get("canteen", DEFAULT_CANTEEN),
                 auto_expire_minutes=body.get("auto_expire_minutes"),
+                retry_of_order_id=body.get("retry_of_order_id"),
             )
             status_code = 201
             payload = {"ok": True, "order_id": order.order_id}

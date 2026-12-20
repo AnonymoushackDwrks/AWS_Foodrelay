@@ -542,6 +542,9 @@ class Order:
     r_rated_s: int | None = None
     s_rated_r: int | None = None
     unaccepted_deadline: int | None = None
+    wait_id: str | None = None
+    accumulated_wait_minutes: int = 0
+    retry_count: int = 0
     messages: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(
@@ -617,6 +620,9 @@ class Order:
             "s_rated_r": self.s_rated_r,
             "unaccepted_deadline": self.unaccepted_deadline,
             "unaccepted_deadline_hhmm": format_hhmm(self.unaccepted_deadline),
+            "wait_id": self.wait_id,
+            "accumulated_wait_minutes": self.accumulated_wait_minutes,
+            "retry_count": self.retry_count,
             "messages": list(self.messages) if include_messages else [],
             **thermal,
             "can_cancel": self.status in {STATE_OPEN, STATE_OFFERED, STATE_ACCEPTED},
@@ -679,6 +685,9 @@ class Order:
             "r_rated_s": self.r_rated_s,
             "s_rated_r": self.s_rated_r,
             "unaccepted_deadline": self.unaccepted_deadline,
+            "wait_id": self.wait_id,
+            "accumulated_wait_minutes": self.accumulated_wait_minutes,
+            "retry_count": self.retry_count,
             "messages": [dict(m) for m in self.messages],
         }
 
@@ -731,6 +740,9 @@ class Order:
             r_rated_s=data.get("r_rated_s"),
             s_rated_r=data.get("s_rated_r"),
             unaccepted_deadline=data.get("unaccepted_deadline"),
+            wait_id=data.get("wait_id"),
+            accumulated_wait_minutes=int(data.get("accumulated_wait_minutes", 0)),
+            retry_count=int(data.get("retry_count", 0)),
             messages=[dict(m) for m in data.get("messages", [])],
         )
 
@@ -1479,8 +1491,10 @@ class RelayEngine:
             info = self._score_pair(src, order)
             profile = self.students[order.receiver_id].public_profile()
             batch_compatible = self._is_batch_destination_compatible(src, order)
+            total_waited = order.accumulated_wait_minutes + max(0, self.now - order.created_at)
             item = {
                 **order.to_dict(include_r_contact=False, include_s_contact=False, include_otp=False),
+                "total_waited_minutes": total_waited,
                 "receiver_profile": profile,
                 "time_tier": info["time_tier"],
                 "time_label": info["time_label"],
@@ -1491,7 +1505,7 @@ class RelayEngine:
                 "can_batch_combine": info["can_batch_combine"],
                 "batch_compatible": batch_compatible,
             }
-            ranked.append((info["sort_key"], item))
+            ranked.append(((-total_waited, -order.retry_count, *info["sort_key"]), item))
         ranked.sort(key=lambda pair: pair[0])
         return [item for _, item in ranked]
 
@@ -1508,6 +1522,7 @@ class RelayEngine:
         contact_number: str,
         canteen: str = DEFAULT_CANTEEN,
         auto_expire_minutes: int | None = None,
+        retry_of_order_id: str | None = None,
     ) -> Order:
         self._process_expiries_up_to(self.now)
         student = self._require_student(receiver_id)
@@ -1543,6 +1558,25 @@ class RelayEngine:
             )
 
         student.contact_number = clean_contact
+        prev_order = self.orders.get((retry_of_order_id or "").strip().upper())
+        if prev_order is not None and prev_order.receiver_id != student.student_id:
+            prev_order = None
+
+        # Prevent duplicate spam when user isn't retrying a finished/expired wish
+        if auto_expire_minutes is not None and prev_order is None:
+            for existing in self.orders.values():
+                if (
+                    existing.receiver_id == student.student_id
+                    and existing.status in {STATE_OPEN, STATE_OFFERED}
+                    and normalize_text(existing.food) == normalize_text(clean_food)
+                    and normalize_text(existing.canteen) == normalize_text(clean_canteen)
+                ):
+                    self._fail(
+                        student.student_id,
+                        "CREATE_ORDER",
+                        f"You already have an active wish ({existing.order_id}) for {clean_food}.",
+                    )
+
         self._order_seq += 1
         unaccepted_deadline: int | None = None
         if auto_expire_minutes is not None:
@@ -1552,6 +1586,16 @@ class RelayEngine:
                     unaccepted_deadline = min(24 * 60 - 1, self.now + mins)
             except (TypeError, ValueError):
                 pass
+        if prev_order is not None:
+            wait_id = prev_order.wait_id or f"W{prev_order.order_id.lstrip('O') or self._order_seq}"
+            prev_end = prev_order.cancelled_at or prev_order.unaccepted_deadline or self.now
+            accumulated_wait = prev_order.accumulated_wait_minutes + max(1, prev_end - prev_order.created_at)
+            retry_count = prev_order.retry_count + 1
+        else:
+            wait_id = f"W{self._order_seq}"
+            accumulated_wait = 0
+            retry_count = 0
+
         order = Order(
             order_id=f"O{self._order_seq}",
             receiver_id=student.student_id,
@@ -1563,6 +1607,9 @@ class RelayEngine:
             contact_number=clean_contact,
             created_at=self.now,
             unaccepted_deadline=unaccepted_deadline,
+            wait_id=wait_id,
+            accumulated_wait_minutes=accumulated_wait,
+            retry_count=retry_count,
         )
         self.orders[order.order_id] = order
         matched_count = len(self.rank_sources_for_order(order.order_id))
@@ -2822,6 +2869,7 @@ class RelayEngine:
             open_orders = [
                 {
                     **o.to_dict(include_r_contact=False, include_s_contact=False, include_otp=False),
+                    "total_waited_minutes": o.accumulated_wait_minutes + max(0, self.now - o.created_at),
                     "identity_masked": True,
                     "receiver_profile": self.students[o.receiver_id].public_profile(),
                     "receiver_display_name": self.students[o.receiver_id].display_name or o.receiver_id,
@@ -2832,8 +2880,10 @@ class RelayEngine:
                     "can_batch_combine": False,
                     "batch_compatible": True,
                 }
-                for o in self.orders.values()
-                if o.status == STATE_OPEN and o.receiver_id != student.student_id
+                for o in sorted(
+                    (ord_item for ord_item in self.orders.values() if ord_item.status == STATE_OPEN and ord_item.receiver_id != student.student_id),
+                    key=lambda x: (-(x.accumulated_wait_minutes + max(0, self.now - x.created_at)), -x.retry_count, x.created_at),
+                )
             ]
         offered_orders = [
             {
@@ -2853,13 +2903,16 @@ class RelayEngine:
         other_open_orders = [
             {
                 **o.to_dict(include_r_contact=False, include_s_contact=False, include_otp=False),
+                "total_waited_minutes": o.accumulated_wait_minutes + max(0, self.now - o.created_at),
                 "identity_masked": True,
                 "receiver_profile": self.students[o.receiver_id].public_profile(),
                 "receiver_display_name": self.students[o.receiver_id].display_name or o.receiver_id,
                 "other_spot": True,
             }
-            for o in self.orders.values()
-            if o.status == STATE_OPEN and o.receiver_id != student.student_id and o.order_id not in open_ids
+            for o in sorted(
+                (ord_item for ord_item in self.orders.values() if ord_item.status == STATE_OPEN and ord_item.receiver_id != student.student_id and ord_item.order_id not in open_ids),
+                key=lambda x: (-(x.accumulated_wait_minutes + max(0, self.now - x.created_at)), -x.retry_count, x.created_at),
+            )
         ]
         return {
             "now": self.now,

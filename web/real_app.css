@@ -1124,3 +1124,55 @@
 .wish-card {
   animation: cardFadeUp 220ms ease-out;
 }
+
+/* v5 Upgrades: Easy-Close Chat Backdrop/Button, Phone Notification Banner, Wait Priority Pill */
+.sr-chat-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 34;
+  background: rgba(4, 9, 20, 0.62);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+.chat-drawer {
+  z-index: 36 !important;
+  max-height: calc(100dvh - 88px) !important;
+}
+.sr-chat-close-btn {
+  min-height: 36px !important;
+  padding: 5px 14px !important;
+  border-radius: var(--radius-pill) !important;
+  background: var(--crimson-deep) !important;
+  border-color: var(--crimson) !important;
+  color: #fff !important;
+  font-weight: 800 !important;
+  flex-shrink: 0;
+}
+
+.sr-notif-toggle-bar {
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(103, 232, 249, 0.14), rgba(245, 196, 81, 0.12));
+  border: 1.5px solid rgba(103, 232, 249, 0.52);
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.sr-notif-status-pill {
+  min-height: 30px;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.badge-priority {
+  color: #fde68a;
+  border-color: rgba(245, 196, 81, 0.68);
+  background: rgba(245, 196, 81, 0.18);
+}

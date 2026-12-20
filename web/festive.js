@@ -215,10 +215,38 @@
     }
   }
 
-  function sendBrowserNotification(title, body) {
+  let swRegPromise = null;
+
+  function registerSantaServiceWorker() {
+    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return null;
+    if (!swRegPromise) {
+      swRegPromise = navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => null);
+    }
+    return swRegPromise;
+  }
+
+  async function sendBrowserNotification(title, body, tag = `santarelay-${Date.now()}`) {
     try {
       if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
-      new Notification(title, { body, tag: "santarelay-event" });
+      const options = {
+        body: body || "",
+        tag,
+        renotify: true,
+        vibrate: [200, 90, 200],
+        badge: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230B1526'/%3E%3Ccircle cx='32' cy='32' r='16' fill='%23F5C451'/%3E%3C/svg%3E",
+        icon: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='44' fill='%230B1526'/%3E%3Crect x='22' y='22' width='148' height='148' rx='34' fill='%2316243D' stroke='%23F5C451' stroke-width='6'/%3E%3Ccircle cx='96' cy='86' r='32' fill='%23D9414E'/%3E%3C/svg%3E",
+        data: { url: "/" },
+      };
+      if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+        const reg = (await registerSantaServiceWorker()) || (await navigator.serviceWorker.ready.catch(() => null));
+        if (reg && typeof reg.showNotification === "function") {
+          await reg.showNotification(title, options);
+          return;
+        }
+      }
+      if (typeof Notification === "function") {
+        new Notification(title, options);
+      }
     } catch {}
   }
 
@@ -608,10 +636,12 @@
   if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
     if (document.readyState === "loading") {
       document.addEventListener("DOMContentLoaded", () => {
+        registerSantaServiceWorker();
         mountSnowLayer();
         wireToggles();
       });
     } else {
+      registerSantaServiceWorker();
       mountSnowLayer();
       wireToggles();
     }
@@ -624,6 +654,7 @@
   global.playSantaChime = playSantaChime;
   global.launchSantaConfetti = launchSantaConfetti;
   global.sendBrowserNotification = sendBrowserNotification;
+  global.registerSantaServiceWorker = registerSantaServiceWorker;
   global.santaFoodIcon = santaFoodIcon;
   global.santaRouteGraphic = santaRouteGraphic;
   global.santaOtpTiles = santaOtpTiles;

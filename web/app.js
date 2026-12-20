@@ -659,6 +659,7 @@ function createOrderChat(containerId, getStudent, refresh) {
           const preview = latestPeerMsg ? latestPeerMsg.text.slice(0, 60) : "";
           showToast(`New message from ${view.peer} on ${id}: "${preview}"`);
           if (typeof playSantaChime === "function") playSantaChime("confirm");
+          if (typeof sendBrowserNotification === "function") sendBrowserNotification(`💬 Message from ${view.peer}`, preview, `chat-${id}`);
         }
         const nextUnread = getUnreadCount(id);
         if (nextUnread !== prevUnread) accessChanged = true;
