@@ -18,6 +18,10 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+from demo_scenarios import (
+    compute_demand_pulse_fallback as _compute_demand_pulse_fallback,
+    run_demo_scenario as _run_demo_scenario,
+)
 from relay import DEFAULT_CANTEEN, DEFAULT_CAPACITY, RelayEngine, RelayError
 from store import InMemoryStore, StateStore
 
@@ -27,6 +31,7 @@ WEB_DIR = BASE_DIR / "web"
 PAGE_ROUTES = {
     "/": "index.html",
     "/index.html": "index.html",
+    "/app": "index.html",
     "/source": "source.html",
     "/receiver": "receiver.html",
     "/monitor": "monitor.html",
@@ -35,112 +40,7 @@ PAGE_ROUTES = {
 
 def run_demo_scenario(engine: RelayEngine, lock: threading.Lock, name: str) -> dict[str, Any]:
     """One-click repeatable scenario runner for instant testing & demo playback."""
-    if name == "batch_3r_1s":
-        with lock:
-            engine.reset()
-            o1 = engine.create_order("ST01", "Pasta", "H3 Gate", "20:05", "20:25", "9000000001")
-            o2 = engine.create_order("ST02", "Juice", "H3 Gate", "20:05", "20:25", "9000000002")
-            o3 = engine.create_order("ST03", "Sandwich", "H3 Gate", "20:05", "20:25", "9000000003")
-            engine.set_source_status("ST04", True, "9000000004", approx_leave_time="20:00", destination="H3 Gate", walk_minutes=10, capacity=1)
-            engine.accept_order("ST04", o1.order_id)
-            return {"message": f"1R-1S mode on main: ST04 accepted {o1.order_id} ({o2.order_id}, {o3.order_id} stay OPEN). Full 3R-1S batching is on feat/batching-3r-1s."}
-
-    if name == "buffer_timeout":
-        with lock:
-            engine.reset()
-            o1 = engine.create_order("ST01", "Dosa", "Library", "20:05", "20:30", "9000000001")
-            engine.set_source_status("ST04", True, "9000000004", approx_leave_time="20:00", destination="Library", capacity=1)
-            engine.accept_order("ST04", o1.order_id)
-            engine.advance_time(5)
-            return {"message": f"5-min buffer expired: {o1.order_id} reopened and ST04 honor score dropped to {engine.students['ST04'].honor_score()}%."}
-
-    if name == "billing_lock":
-        with lock:
-            engine.reset()
-            o1 = engine.create_order("ST01", "Maggi", "AB1", "20:05", "20:25", "9000000001")
-            engine.set_source_status("ST04", True, "9000000004", approx_leave_time="20:00", destination="AB1", capacity=1)
-            engine.accept_order("ST04", o1.order_id)
-            engine.mark_billed("ST04", o1.order_id, "20:15", bill_ref="DEMO-101")
-            blocked = []
-            try:
-                engine.cancel_order_by_receiver("ST01", o1.order_id)
-            except RelayError:
-                blocked.append("R")
-            try:
-                engine.withdraw_by_source("ST04", o1.order_id)
-            except RelayError:
-                blocked.append("S")
-            return {"message": f"{o1.order_id} billed! Cancel blocked for: {', '.join(blocked)}."}
-
-    if name == "race_accept":
-        with lock:
-            engine.reset()
-            o1 = engine.create_order("ST01", "Roll", "H4", "20:05", "20:25", "9000000001")
-            engine.set_source_status("ST04", True, "9000000004", approx_leave_time="20:00", destination="H4", capacity=1)
-            engine.set_source_status("ST05", True, "9000000005", approx_leave_time="20:00", destination="H4", capacity=1)
-            oid = o1.order_id
-
-        barrier = threading.Barrier(2)
-        results: list[dict[str, Any]] = []
-        res_lock = threading.Lock()
-
-        def try_accept(sid: str) -> None:
-            barrier.wait()
-            with lock:
-                try:
-                    engine.accept_order(sid, oid)
-                    outcome = {"student_id": sid, "won": True, "detail": f"{sid} won atomic accept"}
-                except RelayError as exc:
-                    outcome = {"student_id": sid, "won": False, "detail": str(exc)}
-            with res_lock:
-                results.append(outcome)
-
-        t1 = threading.Thread(target=try_accept, args=("ST04",))
-        t2 = threading.Thread(target=try_accept, args=("ST05",))
-        t1.start()
-        t2.start()
-        t1.join(timeout=2)
-        t2.join(timeout=2)
-
-        winners = [r["student_id"] for r in results if r["won"]]
-        return {
-            "message": f"Simultaneous accept race on {oid}: {len(winners)} winner ({winners[0] if winners else 'none'}), 1 safely blocked.",
-            "race_results": results,
-        }
-
-    raise RelayError(f"Unknown demo scenario '{name}'.")
-
-
-def _compute_demand_pulse_fallback(engine: RelayEngine) -> list[dict[str, Any]]:
-    """Read-only anonymous Demand Pulse fallback before P1-CORE-2 (#2) merges."""
-    groups: dict[tuple[str, str], dict[str, Any]] = {}
-    for order in engine.orders.values():
-        if order.status != "OPEN":
-            continue
-        key = (order.canteen.strip().lower(), order.location.strip().lower())
-        entry = groups.setdefault(
-            key,
-            {"canteen": order.canteen, "location": order.location, "open_count": 0},
-        )
-        entry["open_count"] += 1
-
-    active_canteens = {s.canteen.strip().lower() for s in engine.sources.values() if s.active}
-    pulse: list[dict[str, Any]] = []
-    for (canteen_key, _), entry in groups.items():
-        if entry["open_count"] >= 2 and canteen_key not in active_canteens:
-            count = entry["open_count"]
-            full_batches = count // 3
-            potential_points = count * 10 + full_batches * 5
-            pulse.append(
-                {
-                    "canteen": entry["canteen"],
-                    "location": entry["location"],
-                    "open_count": count,
-                    "potential_points": potential_points,
-                }
-            )
-    pulse.sort(key=lambda item: (-item["open_count"], item["canteen"], item["location"]))
-    return pulse
+    return _run_demo_scenario(engine, name, lock=lock)
 
 
 def make_handler(engine: RelayEngine, lock: threading.Lock, store: StateStore):
@@ -216,6 +116,21 @@ def make_handler(engine: RelayEngine, lock: threading.Lock, store: StateStore):
             path = parsed.path.rstrip("/") or "/"
             qs = parse_qs(parsed.query)
 
+            if path == "/sw.js":
+                sw_path = WEB_DIR / "sw.js"
+                if not sw_path.is_file():
+                    self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Not found"})
+                    return
+                data = sw_path.read_bytes()
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "application/javascript; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Service-Worker-Allowed", "/")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+
             if path in PAGE_ROUTES:
                 self._send_file(WEB_DIR / PAGE_ROUTES[path])
                 return
@@ -231,6 +146,13 @@ def make_handler(engine: RelayEngine, lock: threading.Lock, store: StateStore):
 
             try:
                 with lock:
+                    if path == "/api/health":
+                        ver, _ = store.load()
+                        self._send_json(
+                            HTTPStatus.OK,
+                            {"ok": True, "backend": type(store).__name__, "mode": "local", "version": ver},
+                        )
+                        return
                     if path == "/api/view/source":
                         student_id = (qs.get("student_id") or ["ST04"])[0]
                         self._send_json(HTTPStatus.OK, {"ok": True, "data": engine.get_source_view(student_id)})
@@ -295,6 +217,8 @@ def make_handler(engine: RelayEngine, lock: threading.Lock, store: StateStore):
                             latest_delivery=body.get("latest_delivery", ""),
                             contact_number=body.get("contact_number", ""),
                             canteen=body.get("canteen", DEFAULT_CANTEEN),
+                            auto_expire_minutes=body.get("auto_expire_minutes"),
+                            retry_of_order_id=body.get("retry_of_order_id"),
                         )
                         persist_locked()
                         self._send_cached_or_json(HTTPStatus.CREATED, {"ok": True, "order_id": order.order_id}, cache_key)
@@ -437,6 +361,12 @@ def make_handler(engine: RelayEngine, lock: threading.Lock, store: StateStore):
                         self._send_json(HTTPStatus.OK, {"ok": True, "data": result})
                         return
 
+                    if path == "/api/clock/sync":
+                        res = engine.sync_real_clock(body.get("time"))
+                        persist_locked()
+                        self._send_json(HTTPStatus.OK, {"ok": True, "data": res})
+                        return
+
                     if path == "/api/clock/jump":
                         result = engine.jump_to_time(body.get("time", ""))
                         persist_locked()
@@ -553,6 +483,40 @@ def make_handler(engine: RelayEngine, lock: threading.Lock, store: StateStore):
                         persist_locked()
                         payload = result if isinstance(result, dict) else {"data": result}
                         self._send_cached_or_json(HTTPStatus.OK, {"ok": True, **payload}, cache_key)
+                        return
+
+                    if path == "/api/auth/login":
+                        account = engine.register_or_login(
+                            username=body.get("username", ""),
+                            password=body.get("password", ""),
+                            mode=body.get("mode", "login"),
+                            display_name=body.get("display_name", ""),
+                            contact_number=body.get("contact_number", ""),
+                            default_address=body.get("default_address", ""),
+                        )
+                        persist_locked()
+                        self._send_json(HTTPStatus.OK, {"ok": True, "account": account})
+                        return
+
+                    if path == "/api/auth/guest":
+                        account = engine.login_guest(
+                            name=body.get("name", ""),
+                            contact_number=body.get("contact_number", ""),
+                            default_address=body.get("default_address", ""),
+                        )
+                        persist_locked()
+                        self._send_json(HTTPStatus.OK, {"ok": True, "account": account})
+                        return
+
+                    if path == "/api/profile/update":
+                        account = engine.update_profile(
+                            student_id=body.get("student_id", ""),
+                            display_name=body.get("display_name"),
+                            contact_number=body.get("contact_number"),
+                            default_address=body.get("default_address"),
+                        )
+                        persist_locked()
+                        self._send_json(HTTPStatus.OK, {"ok": True, "account": account})
                         return
 
                     if path == "/api/reset":

@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: FoodRelay Serverless Backend (DynamoDB + Lambda + HTTP API Gateway)
+Description: FoodRelay Full Serverless Stack (HTTP API Gateway + Lambda + DynamoDB + Private S3 Web Bucket)
 
 Globals:
   Function:
@@ -10,6 +10,7 @@ Globals:
     Environment:
       Variables:
         FOODRELAY_TABLE: !Ref FoodRelayStateTable
+        FOODRELAY_WEB_BUCKET: !Ref FoodRelayWebBucket
   HttpApi:
     CorsConfiguration:
       AllowOrigins:
@@ -17,6 +18,9 @@ Globals:
       AllowHeaders:
         - Content-Type
         - Idempotency-Key
+      ExposeHeaders:
+        - X-Idempotent-Replay
+        - X-FoodRelay-Backend
       AllowMethods:
         - GET
         - POST
@@ -38,26 +42,77 @@ Resources:
         AttributeName: ttl_epoch
         Enabled: true
 
+  FoodRelayWebBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+
   FoodRelayApiFunction:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: .
       Handler: lambda_handler.handler
-      Description: Pure RelayEngine wrapped behind API Gateway HTTP v2 with DynamoDB optimistic locking
+      Description: Pure RelayEngine + S3 web asset serving behind API Gateway HTTP v2 HTTPS with DynamoDB optimistic locking
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref FoodRelayStateTable
+        - S3ReadPolicy:
+            BucketName: !Ref FoodRelayWebBucket
       Events:
         ApiCatchAll:
           Type: HttpApi
           Properties:
             Path: /api/{proxy+}
             Method: ANY
+        RootPage:
+          Type: HttpApi
+          Properties:
+            Path: /
+            Method: GET
+        SourcePage:
+          Type: HttpApi
+          Properties:
+            Path: /source
+            Method: GET
+        ReceiverPage:
+          Type: HttpApi
+          Properties:
+            Path: /receiver
+            Method: GET
+        MonitorPage:
+          Type: HttpApi
+          Properties:
+            Path: /monitor
+            Method: GET
+        StaticAssets:
+          Type: HttpApi
+          Properties:
+            Path: /static/{proxy+}
+            Method: GET
+        HtmlFallback:
+          Type: HttpApi
+          Properties:
+            Path: /{proxy+}
+            Method: GET
 
 Outputs:
+  WebUrl:
+    Description: Hosted HTTPS FoodRelay Web URL (zero local dependency)
+    Value: !Sub "https://${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
   ApiUrl:
     Description: Live HTTP API Gateway endpoint URL
     Value: !Sub "https://${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  WebBucketName:
+    Description: Private S3 bucket holding web assets
+    Value: !Ref FoodRelayWebBucket
   TableName:
     Description: DynamoDB single-table name
     Value: !Ref FoodRelayStateTable

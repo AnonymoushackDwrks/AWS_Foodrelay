@@ -7,12 +7,17 @@ Times are integer minutes since midnight on a single simulated day (default star
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import random
+import secrets
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
 import re
 from typing import Any
+
+IST = timezone(timedelta(hours=5, minutes=30))
 
 # Constants
 DEFAULT_START_TIME = 19 * 60 + 50  # 19:50 (1190)
@@ -99,6 +104,14 @@ def format_hhmm(minutes: int | None) -> str | None:
 
 def normalize_text(text: str | None) -> str:
     return " ".join((text or "").strip().lower().split())
+
+
+def _is_any_spot(canteen: str) -> bool:
+    return normalize_text(canteen) in {"", "any", "any spot", "all", "all spots", "all campus spots"}
+
+
+def _canteens_compatible(source_canteen: str, order_canteen: str) -> bool:
+    return _is_any_spot(source_canteen) or normalize_text(source_canteen) == normalize_text(order_canteen)
 
 
 LOCATION_MATCH_THRESHOLD = 0.65
@@ -238,6 +251,11 @@ def evaluate_thermal_freshness(
 class Student:
     student_id: str
     contact_number: str = ""
+    display_name: str = ""
+    default_address: str = ""
+    is_guest: bool = False
+    password_salt: str = ""
+    password_hash: str = ""
     # Internal counters for honor score & rating (NEVER exposed as raw order counts to peers)
     _completed_as_s: int = 0
     _faults_as_s: int = 0
@@ -288,7 +306,7 @@ class Student:
         }
 
     def to_snapshot(self) -> dict[str, Any]:
-        return {
+        snap: dict[str, Any] = {
             "student_id": self.student_id,
             "contact_number": self.contact_number,
             "_completed_as_s": self._completed_as_s,
@@ -297,12 +315,28 @@ class Student:
             "_faults_as_r": self._faults_as_r,
             "_ratings_received": list(self._ratings_received),
         }
+        if self.display_name:
+            snap["display_name"] = self.display_name
+        if self.default_address:
+            snap["default_address"] = self.default_address
+        if self.is_guest:
+            snap["is_guest"] = True
+        if self.password_salt:
+            snap["password_salt"] = self.password_salt
+        if self.password_hash:
+            snap["password_hash"] = self.password_hash
+        return snap
 
     @classmethod
     def from_snapshot(cls, data: dict[str, Any]) -> "Student":
         return cls(
             student_id=data["student_id"],
             contact_number=data.get("contact_number", ""),
+            display_name=data.get("display_name", ""),
+            default_address=data.get("default_address", ""),
+            is_guest=bool(data.get("is_guest", False)),
+            password_salt=data.get("password_salt", ""),
+            password_hash=data.get("password_hash", ""),
             _completed_as_s=int(data.get("_completed_as_s", 0)),
             _faults_as_s=int(data.get("_faults_as_s", 0)),
             _completed_as_r=int(data.get("_completed_as_r", 0)),
@@ -507,6 +541,10 @@ class Order:
     excluded_source_ids: set[str] = field(default_factory=set)
     r_rated_s: int | None = None
     s_rated_r: int | None = None
+    unaccepted_deadline: int | None = None
+    wait_id: str | None = None
+    accumulated_wait_minutes: int = 0
+    retry_count: int = 0
     messages: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(
@@ -580,6 +618,11 @@ class Order:
             "excluded_source_ids": sorted(self.excluded_source_ids),
             "r_rated_s": self.r_rated_s,
             "s_rated_r": self.s_rated_r,
+            "unaccepted_deadline": self.unaccepted_deadline,
+            "unaccepted_deadline_hhmm": format_hhmm(self.unaccepted_deadline),
+            "wait_id": self.wait_id,
+            "accumulated_wait_minutes": self.accumulated_wait_minutes,
+            "retry_count": self.retry_count,
             "messages": list(self.messages) if include_messages else [],
             **thermal,
             "can_cancel": self.status in {STATE_OPEN, STATE_OFFERED, STATE_ACCEPTED},
@@ -641,6 +684,10 @@ class Order:
             "excluded_source_ids": sorted(self.excluded_source_ids),
             "r_rated_s": self.r_rated_s,
             "s_rated_r": self.s_rated_r,
+            "unaccepted_deadline": self.unaccepted_deadline,
+            "wait_id": self.wait_id,
+            "accumulated_wait_minutes": self.accumulated_wait_minutes,
+            "retry_count": self.retry_count,
             "messages": [dict(m) for m in self.messages],
         }
 
@@ -692,6 +739,10 @@ class Order:
             excluded_source_ids=set(data.get("excluded_source_ids", [])),
             r_rated_s=data.get("r_rated_s"),
             s_rated_r=data.get("s_rated_r"),
+            unaccepted_deadline=data.get("unaccepted_deadline"),
+            wait_id=data.get("wait_id"),
+            accumulated_wait_minutes=int(data.get("accumulated_wait_minutes", 0)),
+            retry_count=int(data.get("retry_count", 0)),
             messages=[dict(m) for m in data.get("messages", [])],
         )
 
@@ -773,6 +824,140 @@ class RelayEngine:
         if sid not in self.students:
             raise RelayError(f"Unknown student ID '{student_id}'. Choose one of {', '.join(DEFAULT_STUDENT_IDS)}.")
         return self.students[sid]
+
+    @staticmethod
+    def _normalize_username(raw_username: str) -> str:
+        clean = re.sub(r"[^A-Za-z0-9_]", "_", (raw_username or "").strip()).strip("_").upper()
+        if len(clean) < 2 or len(clean) > 24:
+            raise RelayError("Username must be 2–24 letters, numbers, or underscores.")
+        return clean
+
+    @staticmethod
+    def _hash_password(password: str, salt: str) -> str:
+        dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000)
+        return dk.hex()
+
+    def _private_account_view(self, student: Student) -> dict[str, Any]:
+        return {
+            **student.public_profile(),
+            "display_name": student.display_name or student.student_id,
+            "default_address": student.default_address,
+            "contact_number": student.contact_number,
+            "is_guest": student.is_guest,
+            "honor_tier": student.honor_tier(),
+            "privileges": student.privileges(),
+            "points_balance": self.get_points_balance(student.student_id),
+        }
+
+    def register_or_login(
+        self,
+        username: str,
+        password: str,
+        mode: str = "login",
+        display_name: str = "",
+        contact_number: str = "",
+        default_address: str = "",
+    ) -> dict[str, Any]:
+        sid = self._normalize_username(username)
+        pwd = str(password or "")
+        if len(pwd) < 4:
+            raise RelayError("Password must be at least 4 characters.")
+        clean_mode = (mode or "login").strip().lower()
+        existing = self.students.get(sid)
+
+        if clean_mode == "register":
+            if existing is not None:
+                raise RelayError(f"Username '{sid}' is already taken. Sign in instead or pick another name.")
+            salt = secrets.token_hex(16)
+            student = Student(
+                student_id=sid,
+                display_name=(display_name or username).strip()[:40],
+                contact_number=(contact_number or "").strip()[:24],
+                default_address=(default_address or "").strip()[:80],
+                is_guest=False,
+                password_salt=salt,
+                password_hash=self._hash_password(pwd, salt),
+            )
+            self.students[sid] = student
+            self._log_event(sid, "ACCOUNT_REGISTER", True, f"New SantaRelay account created for {student.display_name}.")
+            return self._private_account_view(student)
+
+        if existing is None:
+            if clean_mode == "auto":
+                salt = secrets.token_hex(16)
+                student = Student(
+                    student_id=sid,
+                    display_name=(display_name or username).strip()[:40],
+                    contact_number=(contact_number or "").strip()[:24],
+                    default_address=(default_address or "").strip()[:80],
+                    is_guest=False,
+                    password_salt=salt,
+                    password_hash=self._hash_password(pwd, salt),
+                )
+                self.students[sid] = student
+                self._log_event(sid, "ACCOUNT_REGISTER", True, f"New SantaRelay account created for {student.display_name}.")
+                return self._private_account_view(student)
+            raise RelayError(f"No account found for '{sid}'. Switch to Create Account to sign up.")
+
+        if existing.is_guest or not existing.password_hash or not existing.password_salt:
+            raise RelayError(f"'{sid}' is a guest or simulator ID without a password. Pick another username or use Guest.")
+        computed = self._hash_password(pwd, existing.password_salt)
+        if not hmac.compare_digest(computed, existing.password_hash):
+            raise RelayError("Incorrect password. Please try again.")
+        return self._private_account_view(existing)
+
+    def login_guest(
+        self,
+        name: str = "",
+        contact_number: str = "",
+        default_address: str = "",
+    ) -> dict[str, Any]:
+        raw_name = (name or "").strip()
+        if raw_name:
+            slug = re.sub(r"[^A-Za-z0-9]", "", raw_name)[:14].upper() or "FRIEND"
+            sid = f"GUEST_{slug}"
+        else:
+            sid = f"GUEST_{self._rng.randint(1000, 9999)}"
+        existing = self.students.get(sid)
+        if existing is not None and not existing.is_guest:
+            sid = f"GUEST_{self._rng.randint(1000, 9999)}"
+            existing = None
+        if existing is None:
+            student = Student(
+                student_id=sid,
+                display_name=raw_name[:40] if raw_name else f"Guest {sid[-4:]}",
+                contact_number=(contact_number or "").strip()[:24],
+                default_address=(default_address or "").strip()[:80],
+                is_guest=True,
+            )
+            self.students[sid] = student
+            self._log_event(sid, "GUEST_LOGIN", True, f"Guest joined as {student.display_name}.")
+            return self._private_account_view(student)
+        if contact_number and contact_number.strip():
+            existing.contact_number = contact_number.strip()[:24]
+        if default_address and default_address.strip():
+            existing.default_address = default_address.strip()[:80]
+        if raw_name:
+            existing.display_name = raw_name[:40]
+        return self._private_account_view(existing)
+
+    def update_profile(
+        self,
+        student_id: str,
+        display_name: str | None = None,
+        contact_number: str | None = None,
+        default_address: str | None = None,
+    ) -> dict[str, Any]:
+        student = self._require_student(student_id)
+        if display_name is not None:
+            clean = display_name.strip()[:40]
+            if clean:
+                student.display_name = clean
+        if contact_number is not None:
+            student.contact_number = contact_number.strip()[:24]
+        if default_address is not None:
+            student.default_address = default_address.strip()[:80]
+        return self._private_account_view(student)
 
     def _require_order(self, order_id: str) -> Order:
         oid = (order_id or "").strip().upper()
@@ -1021,10 +1206,13 @@ class RelayEngine:
                     and order.buffer_deadline <= target_time
                 ):
                     candidates.append((order.buffer_deadline, 0, "BUFFER_TIMEOUT", order.order_id))
-            # 3) Open order past latest_delivery window
+            # 3) Open order past latest_delivery window OR 5-min unaccepted timeout
             for order in self.orders.values():
-                if order.status == STATE_OPEN and order.latest_delivery < target_time:
-                    candidates.append((order.latest_delivery + 1, 1, "ORDER_EXPIRED", order.order_id))
+                if order.status == STATE_OPEN:
+                    if order.unaccepted_deadline is not None and order.unaccepted_deadline <= target_time:
+                        candidates.append((order.unaccepted_deadline, 1, "ORDER_UNACCEPTED_EXPIRED", order.order_id))
+                    elif order.latest_delivery < target_time:
+                        candidates.append((order.latest_delivery + 1, 1, "ORDER_EXPIRED", order.order_id))
 
             if not candidates:
                 break
@@ -1095,6 +1283,24 @@ class RelayEngine:
                         ),
                     )
                 )
+            elif kind == "ORDER_UNACCEPTED_EXPIRED":
+                order.status = STATE_EXPIRED
+                order.cancel_reason = "No Santa accepted within 5 min"
+                triggered.append(
+                    self._log_event(
+                        actor="SYSTEM",
+                        action="ORDER_EXPIRED",
+                        ok=True,
+                        order_id=oid,
+                        from_state=STATE_OPEN,
+                        to_state=STATE_EXPIRED,
+                        at_time=event_time,
+                        message=(
+                            f"{oid} expired — no Santa accepted within 5 min. "
+                            f"Available to retry in Past Activity."
+                        ),
+                    )
+                )
             elif kind == "ORDER_EXPIRED":
                 order.status = STATE_EXPIRED
                 triggered.append(
@@ -1130,6 +1336,23 @@ class RelayEngine:
             ok=True,
             message=f"Clock moved {format_hhmm(old)} → {format_hhmm(self.now)} (+{minutes}m).",
         )
+        return {"now": self.now, "now_hhmm": format_hhmm(self.now), "triggered": triggered}
+
+    def sync_real_clock(self, hhmm: str | None = None) -> dict[str, Any]:
+        """Align engine clock to real current time (IST by default) without breaking active orders."""
+        if hhmm and str(hhmm).strip():
+            target = parse_hhmm(str(hhmm).strip())
+        else:
+            now_ist = datetime.now(IST)
+            target = now_ist.hour * 60 + now_ist.minute
+        triggered: list[dict[str, Any]] = []
+        if target >= self.now:
+            triggered = self._process_expiries_up_to(target)
+            self.now = target
+        else:
+            # New day rollover: only step back safely
+            self.now = target
+            triggered = self._process_expiries_up_to(target)
         return {"now": self.now, "now_hhmm": format_hhmm(self.now), "triggered": triggered}
 
     def jump_to_time(self, hhmm: str) -> dict[str, Any]:
@@ -1222,7 +1445,7 @@ class RelayEngine:
                 continue
             if src.student_id == order.receiver_id:
                 continue
-            if normalize_text(src.canteen) != normalize_text(order.canteen):
+            if not _canteens_compatible(src.canteen, order.canteen):
                 continue
             if order.order_id not in src.active_order_ids:
                 if src.remaining_capacity <= 0:
@@ -1261,15 +1484,17 @@ class RelayEngine:
                 continue
             if order.receiver_id == src.student_id:
                 continue
-            if normalize_text(order.canteen) != normalize_text(src.canteen):
+            if not _canteens_compatible(src.canteen, order.canteen):
                 continue
             if src.source_id in order.excluded_source_ids:
                 continue
             info = self._score_pair(src, order)
             profile = self.students[order.receiver_id].public_profile()
             batch_compatible = self._is_batch_destination_compatible(src, order)
+            total_waited = order.accumulated_wait_minutes + max(0, self.now - order.created_at)
             item = {
                 **order.to_dict(include_r_contact=False, include_s_contact=False, include_otp=False),
+                "total_waited_minutes": total_waited,
                 "receiver_profile": profile,
                 "time_tier": info["time_tier"],
                 "time_label": info["time_label"],
@@ -1280,7 +1505,7 @@ class RelayEngine:
                 "can_batch_combine": info["can_batch_combine"],
                 "batch_compatible": batch_compatible,
             }
-            ranked.append((info["sort_key"], item))
+            ranked.append(((-total_waited, -order.retry_count, *info["sort_key"]), item))
         ranked.sort(key=lambda pair: pair[0])
         return [item for _, item in ranked]
 
@@ -1296,6 +1521,8 @@ class RelayEngine:
         latest_delivery: str,
         contact_number: str,
         canteen: str = DEFAULT_CANTEEN,
+        auto_expire_minutes: int | None = None,
+        retry_of_order_id: str | None = None,
     ) -> Order:
         self._process_expiries_up_to(self.now)
         student = self._require_student(receiver_id)
@@ -1331,7 +1558,44 @@ class RelayEngine:
             )
 
         student.contact_number = clean_contact
+        prev_order = self.orders.get((retry_of_order_id or "").strip().upper())
+        if prev_order is not None and prev_order.receiver_id != student.student_id:
+            prev_order = None
+
+        # Prevent duplicate spam when user isn't retrying a finished/expired wish
+        if auto_expire_minutes is not None and prev_order is None:
+            for existing in self.orders.values():
+                if (
+                    existing.receiver_id == student.student_id
+                    and existing.status in {STATE_OPEN, STATE_OFFERED}
+                    and normalize_text(existing.food) == normalize_text(clean_food)
+                    and normalize_text(existing.canteen) == normalize_text(clean_canteen)
+                ):
+                    self._fail(
+                        student.student_id,
+                        "CREATE_ORDER",
+                        f"You already have an active wish ({existing.order_id}) for {clean_food}.",
+                    )
+
         self._order_seq += 1
+        unaccepted_deadline: int | None = None
+        if auto_expire_minutes is not None:
+            try:
+                mins = int(auto_expire_minutes)
+                if mins > 0:
+                    unaccepted_deadline = min(24 * 60 - 1, self.now + mins)
+            except (TypeError, ValueError):
+                pass
+        if prev_order is not None:
+            wait_id = prev_order.wait_id or f"W{prev_order.order_id.lstrip('O') or self._order_seq}"
+            prev_end = prev_order.cancelled_at or prev_order.unaccepted_deadline or self.now
+            accumulated_wait = prev_order.accumulated_wait_minutes + max(1, prev_end - prev_order.created_at)
+            retry_count = prev_order.retry_count + 1
+        else:
+            wait_id = f"W{self._order_seq}"
+            accumulated_wait = 0
+            retry_count = 0
+
         order = Order(
             order_id=f"O{self._order_seq}",
             receiver_id=student.student_id,
@@ -1342,6 +1606,10 @@ class RelayEngine:
             latest_delivery=latest,
             contact_number=clean_contact,
             created_at=self.now,
+            unaccepted_deadline=unaccepted_deadline,
+            wait_id=wait_id,
+            accumulated_wait_minutes=accumulated_wait,
+            retry_count=retry_count,
         )
         self.orders[order.order_id] = order
         matched_count = len(self.rank_sources_for_order(order.order_id))
@@ -1691,7 +1959,7 @@ class RelayEngine:
                 order_id=order.order_id,
                 source_id=src.source_id,
             )
-        if normalize_text(src.canteen) != normalize_text(order.canteen):
+        if not _canteens_compatible(src.canteen, order.canteen):
             self._fail(
                 student.student_id,
                 "S_ACCEPT",
@@ -2025,7 +2293,13 @@ class RelayEngine:
         old_state = order.status
         order.status = STATE_DELIVERED
         order.delivered_at = self.now
-        self._detach_order_from_source(order, order.source_id)
+        old_source_id = order.source_id
+        self._detach_order_from_source(order, old_source_id)
+        if old_source_id and old_source_id in self.sources:
+            src_obj = self.sources[old_source_id]
+            if not src_obj.active_order_ids:
+                src_obj.active = False
+                src_obj.updated_at = self.now
 
         self.students[order.carrier_id]._completed_as_s += 1
         self.students[order.receiver_id]._completed_as_r += 1
@@ -2541,7 +2815,7 @@ class RelayEngine:
                 continue
             has_matching_source = any(
                 src.active
-                and normalize_text(src.canteen) == canteen_key
+                and _canteens_compatible(src.canteen, entry["canteen"])
                 and locations_match(src.destination, entry["location"])
                 for src in self.sources.values()
             )
@@ -2578,8 +2852,12 @@ class RelayEngine:
             ),
             "identity_masked": not billed_or_later,
             "receiver_profile": self.students[order.receiver_id].public_profile(),
+            "receiver_display_name": self.students[order.receiver_id].display_name or order.receiver_id,
             "carrier_profile": (
                 self.students[order.carrier_id].public_profile() if order.carrier_id else None
+            ),
+            "carrier_display_name": (
+                (self.students[order.carrier_id].display_name or order.carrier_id) if order.carrier_id else None
             ),
         }
 
@@ -2591,8 +2869,10 @@ class RelayEngine:
             open_orders = [
                 {
                     **o.to_dict(include_r_contact=False, include_s_contact=False, include_otp=False),
+                    "total_waited_minutes": o.accumulated_wait_minutes + max(0, self.now - o.created_at),
                     "identity_masked": True,
                     "receiver_profile": self.students[o.receiver_id].public_profile(),
+                    "receiver_display_name": self.students[o.receiver_id].display_name or o.receiver_id,
                     "time_tier": 1,
                     "time_label": "Turn ON active to rank & accept",
                     "loc_tier": 2,
@@ -2600,8 +2880,10 @@ class RelayEngine:
                     "can_batch_combine": False,
                     "batch_compatible": True,
                 }
-                for o in self.orders.values()
-                if o.status == STATE_OPEN and o.receiver_id != student.student_id
+                for o in sorted(
+                    (ord_item for ord_item in self.orders.values() if ord_item.status == STATE_OPEN and ord_item.receiver_id != student.student_id),
+                    key=lambda x: (-(x.accumulated_wait_minutes + max(0, self.now - x.created_at)), -x.retry_count, x.created_at),
+                )
             ]
         offered_orders = [
             {
@@ -2617,6 +2899,21 @@ class RelayEngine:
             for o in reversed(list(self.orders.values()))
             if o.carrier_id == student.student_id
         ]
+        open_ids = {o.get("order_id") for o in open_orders}
+        other_open_orders = [
+            {
+                **o.to_dict(include_r_contact=False, include_s_contact=False, include_otp=False),
+                "total_waited_minutes": o.accumulated_wait_minutes + max(0, self.now - o.created_at),
+                "identity_masked": True,
+                "receiver_profile": self.students[o.receiver_id].public_profile(),
+                "receiver_display_name": self.students[o.receiver_id].display_name or o.receiver_id,
+                "other_spot": True,
+            }
+            for o in sorted(
+                (ord_item for ord_item in self.orders.values() if ord_item.status == STATE_OPEN and ord_item.receiver_id != student.student_id and ord_item.order_id not in open_ids),
+                key=lambda x: (-(x.accumulated_wait_minutes + max(0, self.now - x.created_at)), -x.retry_count, x.created_at),
+            )
+        ]
         return {
             "now": self.now,
             "now_hhmm": format_hhmm(self.now),
@@ -2625,6 +2922,9 @@ class RelayEngine:
             "students": [s.public_profile() for s in self.students.values()],
             "me": {
                 **student.public_profile(),
+                "display_name": student.display_name or student.student_id,
+                "default_address": student.default_address,
+                "is_guest": student.is_guest,
                 "honor_tier": student.honor_tier(),
                 "privileges": student.privileges(),
                 "contact_number": student.contact_number,
@@ -2633,7 +2933,17 @@ class RelayEngine:
             "active_source": active_src.to_dict(include_contact=True) if active_src else None,
             "offered_orders": offered_orders,
             "demand_pulse": self.get_demand_pulse(),
-            "open_orders": open_orders,
+            "open_orders": [
+                {
+                    **o,
+                    "receiver_display_name": (
+                        self.students[o["receiver_id"]].display_name or o["receiver_id"]
+                        if o.get("receiver_id") in self.students else o.get("receiver_id", "")
+                    ),
+                }
+                for o in open_orders
+            ],
+            "other_open_orders": other_open_orders,
             "my_carrier_orders": my_carrier_orders,
         }
 
@@ -2651,6 +2961,7 @@ class RelayEngine:
             {
                 **src.to_dict(include_contact=False),
                 **self.students[src.student_id].public_profile(),
+                "display_name": self.students[src.student_id].display_name or src.student_id,
             }
             for src in self.sources.values()
             if src.active and src.student_id != student.student_id
@@ -2663,6 +2974,9 @@ class RelayEngine:
             "students": [s.public_profile() for s in self.students.values()],
             "me": {
                 **student.public_profile(),
+                "display_name": student.display_name or student.student_id,
+                "default_address": student.default_address,
+                "is_guest": student.is_guest,
                 "honor_tier": student.honor_tier(),
                 "privileges": student.privileges(),
                 "contact_number": student.contact_number,

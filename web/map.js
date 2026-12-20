@@ -174,24 +174,28 @@ function addMapStyles(doc) {
   const style = doc.createElement("style");
   style.id = "campus-map-styles";
   style.textContent = `
-    .campus-map { min-width: 0; margin-top: 8px; }
-    .campus-map [data-map-status] { margin: 6px 0; }
+    .campus-map { min-width: 0; margin-top: 10px; }
+    .campus-map [data-map-status] {
+      margin: 6px 0 0; padding: 8px 11px; border-radius: 10px;
+      background: rgba(11, 21, 38, 0.72); border: 1px dashed var(--border);
+      font-size: 12px; color: var(--muted);
+    }
     .campus-map-viewport {
-      width: 100%; height: clamp(180px, 38vw, 300px); isolation: isolate;
+      width: 100%; height: clamp(190px, 38vw, 300px); isolation: isolate;
       border: 1px solid var(--border); border-radius: var(--radius);
-      background: var(--surface-2);
+      background: var(--surface-2); margin-top: 8px;
     }
     .campus-map .campus-map-pin {
-      border: 2px solid white; border-radius: 50%;
-      background: var(--accent); box-shadow: 0 1px 4px #000a;
+      border: 2px solid #F8FAFC; border-radius: 50%;
+      background: #F5C451; box-shadow: 0 2px 8px rgba(11, 21, 38, 0.8);
     }
-    .campus-map .campus-map-pin:focus-visible { outline: 3px solid var(--bg); }
+    .campus-map .campus-map-pin:focus-visible { outline: 3px solid #67E8F9; }
     .campus-map-landmarks {
       display: flex; flex-wrap: wrap; gap: 6px;
       list-style: none; padding: 0; margin: 8px 0 0;
     }
     .campus-map-landmarks button { max-width: 100%; overflow-wrap: anywhere; }
-    .campus-map-route { color: var(--text); margin: 8px 0 0; }
+    .campus-map-route { color: #67E8F9; font-weight: 600; font-size: 12.5px; margin: 8px 0 0; }
   `;
   doc.head.append(style);
 }
@@ -379,7 +383,7 @@ export async function mountCampusMap(container, {
       routeLayer?.remove();
       routeLayer = undefined;
       if (!geometry) return;
-      routeLayer = L.geoJSON(geometry, { style: { color: "#0284c7", weight: 5 } }).addTo(map);
+      routeLayer = L.geoJSON(geometry, { style: { color: "#67E8F9", weight: 5 } }).addTo(map);
       map.fitBounds(routeLayer.getBounds(), { padding: [24, 24], maxZoom: 18 });
     });
     if (!tilesFailed) status.textContent = ready;

@@ -93,16 +93,31 @@ function setApiConfig({ mode, awsUrl } = {}) {
   return { mode: nextMode, awsUrl: nextUrl };
 }
 
+let detectedBackendMode = null;
+
 function syncApiModeBadges() {
   if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return;
   const mode = getApiMode();
   const awsUrl = getAwsApiBaseUrl();
-  const activeAws = mode === "aws" && Boolean(awsUrl);
+  const explicitAws = mode === "aws" && Boolean(awsUrl);
+  const sameOriginAws = mode === "local" && detectedBackendMode === "aws";
+  const activeAws = explicitAws || sameOriginAws;
   document.querySelectorAll("[data-api-mode-badge]").forEach((el) => {
     el.textContent = activeAws ? "LIVE AWS" : "LOCAL";
     el.className = `badge ${activeAws ? "badge-delivered" : "badge-accepted"}`;
-    el.title = activeAws ? awsUrl : "Same-origin local server";
+    el.title = explicitAws
+      ? awsUrl
+      : sameOriginAws
+        ? "Same-origin CloudFront → API Gateway → Lambda → DynamoDB"
+        : "Same-origin local server";
   });
+}
+
+function updateBackendFromResponse(res) {
+  const headerMode = res?.headers?.get?.("X-FoodRelay-Backend");
+  if (headerMode === "aws" || headerMode === "local") {
+    detectedBackendMode = headerMode;
+  }
 }
 
 function updateLatencyBadge(ms, ok = true) {
@@ -121,14 +136,13 @@ function mountApiBackendBar(containerId = "apiBackendBar") {
   const mode = getApiMode();
   const awsUrl = getAwsApiBaseUrl();
   host.innerHTML = `
-    <div class="row" style="justify-content:space-between; gap:10px;">
+    <div class="api-bar-inner">
       <div class="row">
         <span class="muted"><strong>Backend API:</strong></span>
         <button type="button" class="sm ${mode === "local" ? "primary" : ""}" data-api-switch="local">Local</button>
         <button type="button" class="sm ${mode === "aws" ? "primary" : ""}" data-api-switch="aws">Live AWS</button>
-        <input type="url" id="awsApiUrlInput" value="${esc(awsUrl)}"
-               placeholder="https://xxxx.execute-api.ap-south-1.amazonaws.com"
-               style="min-width:260px; max-width:360px; padding:4px 8px;" />
+        <input type="url" id="awsApiUrlInput" class="api-url-input" value="${esc(awsUrl)}"
+               placeholder="https://xxxx.execute-api.ap-south-1.amazonaws.com" />
         <button type="button" class="sm success" id="btnSaveAwsApi">Save URL</button>
       </div>
       <div class="row">
@@ -173,6 +187,7 @@ async function requestJson(url, options, { legacyEnvelope = false, optional = fa
   let ok = false;
   try {
     const res = await fetch(resolveApiUrl(url), options);
+    updateBackendFromResponse(res);
     ok = res.ok;
     // Older servers return 404. The Phase 1 route can also exist before Core is wired.
     if (optional && (res.status === 404 || res.status === 501)) return undefined;
@@ -643,6 +658,8 @@ function createOrderChat(containerId, getStudent, refresh) {
           const latestPeerMsg = [...view.messages].reverse().find((m) => m.sender !== student);
           const preview = latestPeerMsg ? latestPeerMsg.text.slice(0, 60) : "";
           showToast(`New message from ${view.peer} on ${id}: "${preview}"`);
+          if (typeof playSantaChime === "function") playSantaChime("confirm");
+          if (typeof sendBrowserNotification === "function") sendBrowserNotification(`💬 Message from ${view.peer}`, preview, `chat-${id}`);
         }
         const nextUnread = getUnreadCount(id);
         if (nextUnread !== prevUnread) accessChanged = true;

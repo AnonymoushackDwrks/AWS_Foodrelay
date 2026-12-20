@@ -121,7 +121,11 @@ class TestAwsStoreAndLambda(unittest.TestCase):
         # Health check
         health = lambda_handler.handle_event(apigw_v2_event("GET", "/api/health"), store=self.store)
         self.assertEqual(health["statusCode"], 200)
-        self.assertEqual(json.loads(health["body"])["backend"], "DynamoDBStore")
+        health_body = json.loads(health["body"])
+        self.assertEqual(health_body["backend"], "DynamoDBStore")
+        self.assertEqual(health_body["mode"], "aws")
+        self.assertEqual(health["headers"].get("X-FoodRelay-Backend"), "aws")
+        self.assertIn("X-Idempotent-Replay", health["headers"].get("Access-Control-Expose-Headers", ""))
 
         # Create order with Idempotency-Key -> replay returns same order_id with header
         order_payload = {
@@ -207,6 +211,116 @@ class TestAwsStoreAndLambda(unittest.TestCase):
         )
         self.assertEqual(p1["statusCode"], 400)
         self.assertFalse(json.loads(p1["body"])["ok"])
+
+    def test_lambda_parity_routes_and_blocked_audit_persistence(self) -> None:
+        # Demo scenario endpoint
+        scen = lambda_handler.handle_event(
+            apigw_v2_event("POST", "/api/demo/scenario", {"scenario": "billing_lock"}),
+            store=self.store,
+        )
+        self.assertEqual(scen["statusCode"], 200)
+        self.assertIn("billed", json.loads(scen["body"])["data"]["message"].lower())
+
+        # Race scenario endpoint
+        race = lambda_handler.handle_event(
+            apigw_v2_event("POST", "/api/demo/scenario", {"scenario": "race_accept"}),
+            store=self.store,
+        )
+        self.assertEqual(race["statusCode"], 200)
+        race_results = json.loads(race["body"])["data"]["race_results"]
+        self.assertEqual(sum(1 for r in race_results if r["won"]), 1)
+
+        # Reset & create billed order to verify blocked cancel persists in audit events
+        lambda_handler.handle_event(apigw_v2_event("POST", "/api/reset", {}), store=self.store)
+        created = lambda_handler.handle_event(
+            apigw_v2_event(
+                "POST",
+                "/api/orders",
+                {
+                    "receiver_id": "ST01",
+                    "food": "Maggi",
+                    "location": "H3 Gate",
+                    "earliest_delivery": "20:05",
+                    "latest_delivery": "20:25",
+                    "contact_number": "9000000001",
+                },
+            ),
+            store=self.store,
+        )
+        oid = json.loads(created["body"])["order_id"]
+        lambda_handler.handle_event(
+            apigw_v2_event("POST", "/api/source/status", {"student_id": "ST04", "active": True, "contact_number": "94", "capacity": 1}),
+            store=self.store,
+        )
+        lambda_handler.handle_event(
+            apigw_v2_event("POST", "/api/orders/accept", {"student_id": "ST04", "order_id": oid}),
+            store=self.store,
+        )
+        lambda_handler.handle_event(
+            apigw_v2_event("POST", "/api/orders/bill", {"student_id": "ST04", "order_id": oid, "expected_delivery_time": "20:20"}),
+            store=self.store,
+        )
+
+        # Unilateral cancel fails with 400 AND writes R_CANCEL ok=False event to DynamoDB
+        blocked = lambda_handler.handle_event(
+            apigw_v2_event("POST", "/api/orders/cancel", {"receiver_id": "ST01", "order_id": oid}),
+            store=self.store,
+        )
+        self.assertEqual(blocked["statusCode"], 400)
+        mon = lambda_handler.handle_event(apigw_v2_event("GET", "/api/view/monitor"), store=self.store)
+        events = json.loads(mon["body"])["data"]["events"]
+        self.assertTrue(any(ev["action"] == "R_CANCEL" and not ev["ok"] for ev in events))
+
+        # Mutual cancel request -> revert -> request -> approve -> cancel penalty rate
+        req1 = lambda_handler.handle_event(
+            apigw_v2_event("POST", "/api/orders/cancel-request", {"actor_id": "ST01", "order_id": oid, "reason": "Mistake"}),
+            store=self.store,
+        )
+        self.assertEqual(req1["statusCode"], 200)
+        rev = lambda_handler.handle_event(
+            apigw_v2_event("POST", "/api/orders/cancel-revert", {"actor_id": "ST01", "order_id": oid, "note": "Keep"}),
+            store=self.store,
+        )
+        self.assertEqual(rev["statusCode"], 200)
+        self.assertEqual(json.loads(rev["body"])["status"], "BILLED")
+
+        lambda_handler.handle_event(
+            apigw_v2_event("POST", "/api/orders/cancel-request", {"actor_id": "ST01", "order_id": oid, "reason": "Emergency"}),
+            store=self.store,
+        )
+        app = lambda_handler.handle_event(
+            apigw_v2_event("POST", "/api/orders/cancel-respond", {"actor_id": "ST04", "order_id": oid, "approve": True}),
+            store=self.store,
+        )
+        self.assertEqual(app["statusCode"], 200)
+        self.assertEqual(json.loads(app["body"])["status"], "CANCELLED_MUTUAL")
+
+        rate = lambda_handler.handle_event(
+            apigw_v2_event("POST", "/api/orders/cancel-rate", {"rater_id": "ST04", "order_id": oid, "penalty_points": 5, "note": "Late"}),
+            store=self.store,
+        )
+        self.assertEqual(rate["statusCode"], 200)
+
+        audit = lambda_handler.handle_event(apigw_v2_event("GET", "/api/audit/verify"), store=self.store)
+        self.assertEqual(audit["statusCode"], 200)
+        self.assertTrue(json.loads(audit["body"])["valid"])
+
+    def test_lambda_serves_hosted_web_pages_and_static_assets(self) -> None:
+        for route, needle in [
+            ("/", "FoodRelay"),
+            ("/source", "Source (S)"),
+            ("/receiver", "Receiver (R)"),
+            ("/monitor", "Interaction Monitor"),
+            ("/static/styles.css", "body"),
+            ("/static/app.js", "updateBackendFromResponse"),
+            ("/static/map.js", "campusLandmarks"),
+        ]:
+            res = lambda_handler.handle_event(apigw_v2_event("GET", route), store=self.store)
+            self.assertEqual(res["statusCode"], 200, route)
+            self.assertIn(needle, res["body"], route)
+
+        blocked = lambda_handler.handle_event(apigw_v2_event("GET", "/static/../relay.py"), store=self.store)
+        self.assertEqual(blocked["statusCode"], 403)
 
 
 if __name__ == "__main__":

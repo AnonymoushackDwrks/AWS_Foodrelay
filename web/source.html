@@ -3,30 +3,46 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>FoodRelay — Source (S)</title>
+  <title>SantaRelay — Source / Partner (S)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/styles.css" />
   <script type="module" src="/static/map.js"></script>
 </head>
-<body>
+<body class="has-bottom-nav">
   <header class="topbar">
     <div class="brand">
-      <span>FoodRelay</span>
-      <span class="role-pill role-source">Source (S)</span>
+      <a class="brand-mark" href="/">
+        Santa<span class="brand-relay">Relay<svg viewBox="0 0 68 8" class="brand-relay-trail" aria-hidden="true"><path d="M 2 5 C 20 7, 44 2, 66 4" fill="none" stroke="#F5C451" stroke-width="2.2" stroke-linecap="round"></path></svg></span>
+      </a>
+      <span class="role-pill role-source">Source / Partner (S)</span>
     </div>
-    <div class="nav-links">
+    <nav class="nav-links" aria-label="Primary navigation">
       <a href="/">Hub</a>
-      <a href="/source" class="active">Source</a>
-      <a href="/receiver">Receiver</a>
+      <a href="/source" class="active">Source (S)</a>
+      <a href="/receiver">Receiver (R)</a>
       <a href="/monitor">Monitor</a>
+    </nav>
+    <div class="topbar-right">
+      <button type="button" class="toggle-chip" data-snow-toggle aria-pressed="true" title="Toggle falling snow">
+        <svg class="chip-icon" viewBox="0 0 24 24" fill="none" stroke="#67E8F9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/><path d="m20 16-4-4 4-4"/><path d="m4 8 4 4-4 4"/></svg>
+        <span data-toggle-label>Snow on</span>
+      </button>
+      <button type="button" class="toggle-chip" data-sound-toggle aria-pressed="true" title="Toggle notification chimes">
+        <svg class="chip-icon" viewBox="0 0 24 24" fill="none" stroke="#F5C451" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+        <span data-toggle-label>Chimes on</span>
+      </button>
+      <div class="clock-chip" id="clockChip">--:--</div>
     </div>
-    <div class="clock-chip" id="clockChip">--:--</div>
   </header>
 
   <main class="container">
     <div id="toast" class="toast"></div>
 
-    <div class="card">
-      <div class="row" style="justify-content:space-between;">
+    <!-- Student Switcher & Privacy-Safe Profile -->
+    <div class="card card-frosted">
+      <div class="profile-bar">
         <div>
           <label style="margin-bottom:6px;">Playing as Student ID (no login — local test switcher)</label>
           <div class="student-chips" id="studentChips"></div>
@@ -35,21 +51,119 @@
       </div>
     </div>
 
+    <!-- Stitch Night-Walk Trip Hero + Integrated Sack Slots -->
+    <section class="scene-hero" aria-label="Active trip overview">
+      <svg viewBox="0 0 880 185" preserveAspectRatio="xMidYMid slice" class="scene-hero-bg" aria-hidden="true">
+        <defs>
+          <linearGradient id="srcNightSky" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#0B1526"></stop>
+            <stop offset="100%" stop-color="#16243D"></stop>
+          </linearGradient>
+          <linearGradient id="srcLeftScrim" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#0B1526" stop-opacity="0.96"></stop>
+            <stop offset="56%" stop-color="#0B1526" stop-opacity="0.72"></stop>
+            <stop offset="100%" stop-color="#0B1526" stop-opacity="0.12"></stop>
+          </linearGradient>
+          <radialGradient id="srcWindowAmber" cx="50%" cy="50%" r="55%">
+            <stop offset="0%" stop-color="#F5C451" stop-opacity="0.52"></stop>
+            <stop offset="100%" stop-color="#F5C451" stop-opacity="0"></stop>
+          </radialGradient>
+        </defs>
+        <rect width="880" height="185" fill="url(#srcNightSky)"></rect>
+        <!-- Snowflakes -->
+        <circle cx="560" cy="24" r="1.5" fill="#F8FAFC" opacity="0.55"></circle>
+        <circle cx="630" cy="44" r="1.2" fill="#BCCBDE" opacity="0.45"></circle>
+        <circle cx="710" cy="20" r="1.7" fill="#F8FAFC" opacity="0.6"></circle>
+        <circle cx="790" cy="36" r="1.3" fill="#BCCBDE" opacity="0.4"></circle>
+        <circle cx="842" cy="22" r="1.4" fill="#F8FAFC" opacity="0.5"></circle>
+        <!-- Snowy hills -->
+        <path d="M 460 156 Q 580 128 680 148 Q 770 132 880 146 L 880 185 L 460 185 Z" fill="#101D33"></path>
+        <!-- Hostel Building -->
+        <rect x="752" y="42" width="84" height="114" rx="5" fill="#182844" stroke="#2B3F60" stroke-width="1"></rect>
+        <rect x="746" y="36" width="96" height="8" rx="3" fill="#223452"></rect>
+        <rect x="768" y="58" width="16" height="20" rx="2" fill="#0F1B30"></rect>
+        <rect x="802" y="58" width="16" height="20" rx="2" fill="#0F1B30"></rect>
+        <rect x="768" y="92" width="16" height="20" rx="2" fill="#0F1B30"></rect>
+        <rect x="768" y="124" width="16" height="20" rx="2" fill="#0F1B30"></rect>
+        <circle cx="810" cy="102" r="32" fill="url(#srcWindowAmber)"></circle>
+        <rect x="802" y="92" width="16" height="20" rx="2" fill="#F5C451"></rect>
+        <line x1="810" y1="92" x2="810" y2="112" stroke="#182844" stroke-width="1.2"></line>
+        <line x1="802" y1="102" x2="818" y2="102" stroke="#182844" stroke-width="1.2"></line>
+        <!-- Gold trail curving behind student -->
+        <path d="M 520 148 C 585 148, 620 128, 668 124 C 718 120, 760 112, 800 100" fill="none" stroke="#F5C451" stroke-width="2" stroke-linecap="round" opacity="0.9"></path>
+        <!-- Student in Crimson Scarf Carrying Warm Takeaway Bag -->
+        <g transform="translate(656, 94)">
+          <ellipse cx="10" cy="41" rx="9" ry="2.4" fill="#070E1A" opacity="0.65"></ellipse>
+          <line x1="7" y1="28" x2="4" y2="40" stroke="#BCCBDE" stroke-width="2.4" stroke-linecap="round"></line>
+          <line x1="12" y1="28" x2="16" y2="40" stroke="#F8FAFC" stroke-width="2.4" stroke-linecap="round"></line>
+          <path d="M 4 14 C 4 11, 15 11, 15 14 L 16 28 L 3 28 Z" fill="#223452"></path>
+          <circle cx="9.5" cy="7.5" r="4.6" fill="#F8FAFC"></circle>
+          <path d="M 4 12 Q 9.5 15.5 15 12" fill="none" stroke="#D9414E" stroke-width="3.2" stroke-linecap="round"></path>
+          <path d="M 5 13 L -3 19" fill="none" stroke="#D9414E" stroke-width="2.6" stroke-linecap="round"></path>
+          <line x1="14" y1="16" x2="20" y2="23" stroke="#BCCBDE" stroke-width="2.2" stroke-linecap="round"></line>
+          <rect x="17" y="21" width="8" height="10" rx="1.8" fill="#F5C451"></rect>
+          <path d="M 19 21 Q 21 18 23 21" fill="none" stroke="#F8FAFC" stroke-width="1.2"></path>
+        </g>
+        <rect width="880" height="185" fill="url(#srcLeftScrim)"></rect>
+      </svg>
+      <div class="scene-hero-content">
+        <div>
+          <h1 class="scene-hero-title" id="heroTripTitle">Ready for your walk back?</h1>
+          <div class="scene-hero-route" id="heroTripRoute">
+            <span class="dot-cyan" aria-hidden="true"></span>
+            <span>Turn ON active status below to receive wishes on your route</span>
+          </div>
+          <p class="scene-hero-sub" id="heroTripTimes">Strict 1R–1S peer-to-peer mode · Contacts hidden until you accept</p>
+        </div>
+        <div class="sack-bar">
+          <div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;">
+            <span style="color:var(--candlelight);">🎁 Delivery Sack</span>
+            <span class="muted" id="heroSackText">Offline</span>
+          </div>
+          <div class="sack-slots" id="heroSackSlots"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Incoming Auto-Dispatch Offers Banner -->
     <section class="card offer-banner" id="offerBanner" aria-labelledby="offerHeading" hidden>
-      <h2 id="offerHeading">Incoming delivery offers <span class="badge badge-offered">OFFERED</span></h2>
+      <h2 id="offerHeading">
+        <span class="section-heading-group">
+          <span class="heading-icon cyan">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+          </span>
+          Incoming delivery offers
+        </span>
+        <span class="badge badge-offered">OFFERED</span>
+      </h2>
       <div id="offerList"></div>
     </section>
 
+    <!-- Demand Pulse -->
     <section class="card demand-pulse" aria-labelledby="demandPulseHeading">
-      <h2 id="demandPulseHeading">Demand Pulse</h2>
+      <h2 id="demandPulseHeading">
+        <span class="section-heading-group">
+          <span class="heading-icon pine">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          </span>
+          Demand Pulse
+        </span>
+        <span class="badge tier-good">Anonymous Campus Nudge</span>
+      </h2>
       <p id="demandPulseStatus" class="muted" role="status">Loading demand…</p>
       <ul id="demandPulseList" class="demand-pulse-list" hidden></ul>
     </section>
 
     <div class="grid-2">
+      <!-- 1. Active Canteen Status -->
       <section class="card">
         <h2>
-          <span>1. Active Canteen Status</span>
+          <span class="section-heading-group">
+            <span class="heading-icon cyan">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+            </span>
+            1. Active Canteen Status
+          </span>
           <span id="activeBadge"></span>
         </h2>
         <p class="muted" style="margin-top:0;">
@@ -58,7 +172,7 @@
         <form id="sourceForm">
           <div class="field-grid">
             <div>
-              <label for="sCanteen">Canteen</label>
+              <label for="sCanteen">Canteen / Pickup</label>
               <input id="sCanteen" value="Main Canteen" placeholder="Main Canteen" />
             </div>
             <div>
@@ -80,32 +194,44 @@
               <input id="sWalk" type="number" min="1" placeholder="10" />
             </div>
           </div>
-          <div style="margin-top:10px;">
+          <div style="margin-top:12px;">
             <label for="sDest">Destination (optional free text — NO default hostel)</label>
             <input id="sDest" placeholder="e.g. H3 Gate, Library, AB1..." />
             <section class="campus-map" data-campus-map="sDest" data-campus-pickup="sCanteen" data-campus-walk="sWalk" aria-label="Campus map">
               <p class="muted" data-map-status role="status">Campus map unavailable. Enter a destination manually.</p>
             </section>
           </div>
-          <div class="row" style="margin-top:12px;">
+          <div class="row" style="margin-top:14px;">
             <button type="submit" class="success" id="btnGoActive">Turn ON / Update Active</button>
             <button type="button" class="danger" id="btnGoInactive">Turn OFF</button>
           </div>
         </form>
       </section>
 
+      <!-- 2. My Accepted / Active Deliveries -->
       <section class="card">
         <h2>
-          <span>2. My Accepted / Batch Deliveries</span>
-          <span class="muted" id="slotSummary">0/0 slots</span>
+          <span class="section-heading-group">
+            <span class="heading-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+            </span>
+            2. My Accepted / Batch Deliveries
+          </span>
+          <span class="badge" id="slotSummary">0/0 slots</span>
         </h2>
         <div id="myCarrierOrders"></div>
       </section>
     </div>
 
+    <!-- 3. Open Requests (Stitch Wish Cards) -->
     <section class="card">
       <h2>
-        <span>3. Open Requests (Sorted: Layer 1 Time → Layer 2 Location → Batch Combine)</span>
+        <span class="section-heading-group">
+          <span class="heading-icon pine">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+          </span>
+          3. Open Wishes (Sorted: Layer 1 Time → Layer 2 Location → Batch Combine)
+        </span>
         <span class="muted">Only S can accept · Contacts hidden until accept</span>
       </h2>
       <div id="openOrdersList"></div>
@@ -136,7 +262,7 @@
       <form id="chatForm" class="chat-form">
         <label for="chatInput">Message</label>
         <div class="chat-compose">
-          <textarea id="chatInput" rows="2"></textarea>
+          <textarea id="chatInput" rows="2" placeholder="Coordinate pickup or handoff…"></textarea>
           <button type="submit" id="chatSend" class="primary">Send</button>
         </div>
         <p id="chatFeedback" class="muted" role="status"></p>
@@ -144,12 +270,43 @@
     </aside>
   </main>
 
+  <nav class="mobile-bottom-nav" aria-label="Mobile navigation">
+    <ul>
+      <li>
+        <a href="/">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          <span>Hub</span>
+        </a>
+      </li>
+      <li>
+        <a href="/source" class="active" aria-current="page">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+          <span>Source</span>
+        </a>
+      </li>
+      <li>
+        <a href="/receiver">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/></svg>
+          <span>Receiver</span>
+        </a>
+      </li>
+      <li>
+        <a href="/monitor">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          <span>Monitor</span>
+        </a>
+      </li>
+    </ul>
+  </nav>
+
+  <script src="/static/festive.js"></script>
   <script src="/static/app.js"></script>
   <script>
     let currentStudent = getQueryStudent("ST04");
     let formSeededFor = null;
     let pendingSourcePoll = null;
     let currentOffers = new Map();
+    let seenOfferKeys = new Set();
     let lastOfferMarkup = "";
     const offerResponses = new Map();
     const offerBanner = document.getElementById("offerBanner");
@@ -162,7 +319,10 @@
     let nextDemandPulseAt = 0;
 
     function selectStudent(sid) {
-      if (sid !== currentStudent) chat.reset();
+      if (sid !== currentStudent) {
+        chat.reset();
+        seenOfferKeys.clear();
+      }
       currentStudent = sid;
       formSeededFor = null;
       currentOffers.clear();
@@ -189,7 +349,7 @@
         return `<article class="item-card" data-offer-card="${esc(offer.orderId)}">
           <p class="offer-details">${esc(offer.details)}</p>
           <p class="muted">Respond by <strong class="mono">${esc(offer.deadline)}</strong> (simulator time)</p>
-          <div class="row">
+          <div class="row" style="margin-top:8px;">
             <button type="button" class="success sm" ${attributes} data-offer-response="accept"${disabled}>Accept Offer</button>
             <button type="button" class="sm" ${attributes} data-offer-response="decline"${disabled}>Decline Offer</button>
           </div>
@@ -240,6 +400,15 @@
       document.getElementById("clockChip").textContent = data.now_hhmm;
       currentOffers = readIncomingOffers(data, currentStudent);
       const keys = new Set(Array.from(currentOffers.values(), (offer) => offer.key));
+      let hasBrandNewOffer = false;
+      for (const k of keys) {
+        if (!seenOfferKeys.has(k)) {
+          hasBrandNewOffer = true;
+          seenOfferKeys.add(k);
+        }
+      }
+      if (hasBrandNewOffer && typeof playSantaChime === "function") playSantaChime("offer");
+
       for (const [key, response] of offerResponses) {
         if (response.studentId === currentStudent && !response.pending && !keys.has(key)) {
           offerResponses.delete(key);
@@ -263,6 +432,29 @@
         ? `${src.slots_used}/${src.capacity} slots used`
         : "Offline";
       document.getElementById("btnGoInactive").disabled = !src;
+
+      // Update Stitch Night-Walk Hero
+      const heroTitle = document.getElementById("heroTripTitle");
+      const heroRoute = document.getElementById("heroTripRoute");
+      const heroTimes = document.getElementById("heroTripTimes");
+      const heroSackText = document.getElementById("heroSackText");
+      const heroSackSlots = document.getElementById("heroSackSlots");
+      if (heroTitle && heroRoute && heroTimes && heroSackText && heroSackSlots) {
+        if (src) {
+          const destText = src.destination || "Any hostel / gate";
+          heroTitle.textContent = src.destination ? `Heading back to ${src.destination}?` : `Active at ${src.canteen}`;
+          heroRoute.innerHTML = `<span class="dot-cyan" aria-hidden="true"></span><span>${esc(src.canteen)} → ${esc(destText)}</span>`;
+          heroTimes.textContent = `Leave ${src.approx_leave_time_hhmm || "Flexible"} · ETA ${src.estimated_eta_hhmm || "—"}`;
+          heroSackText.textContent = `${src.slots_used}/${src.capacity} filled`;
+          heroSackSlots.innerHTML = typeof santaSlotDots === "function" ? santaSlotDots(src.slots_used, src.capacity) : "";
+        } else {
+          heroTitle.textContent = `Ready for your walk back?`;
+          heroRoute.innerHTML = `<span class="dot-cyan" aria-hidden="true"></span><span>Turn ON active status below to receive wishes on your route</span>`;
+          heroTimes.textContent = `Strict 1R–1S peer-to-peer mode · Contacts hidden until you accept`;
+          heroSackText.textContent = "Offline";
+          heroSackSlots.innerHTML = "";
+        }
+      }
 
       if (formSeededFor !== currentStudent) {
         document.getElementById("sContact").value = data.me.contact_number || "";
@@ -308,12 +500,18 @@
             : (src.remaining_capacity <= 0
               ? `Batch Full (${src.slots_used}/${src.capacity})`
               : (!o.batch_compatible ? "Different drop location" : ""));
+          const foodArt = typeof santaFoodIcon === "function" ? santaFoodIcon(o.food) : "";
           return `
-            <div class="item-card">
-              <div class="item-head">
-                <div>
-                  <strong>${esc(o.order_id)}</strong> · ${esc(o.food)} → <strong>${esc(o.location)}</strong>
-                  <span class="muted">(${esc(o.canteen)})</span>
+            <article class="wish-card">
+              <div class="wish-card-head">
+                <div class="wish-card-left">
+                  ${foodArt ? `<div class="food-art-box">${foodArt}</div>` : ""}
+                  <div>
+                    <h3 class="wish-title">${esc(o.food)}</h3>
+                    <div class="wish-meta">
+                      <strong>${esc(o.order_id)}</strong> · Receiver <strong>${esc(o.receiver_id)}</strong> ${profileChips(o.receiver_profile)}
+                    </div>
+                  </div>
                 </div>
                 <div class="row">
                   ${statusBadge(o.status)}
@@ -322,17 +520,23 @@
                   ${tierBadge(o.loc_tier, o.loc_label)}
                 </div>
               </div>
-              <div class="kv">
-                <span>Receiver: <strong>${esc(o.receiver_id)}</strong> ${profileChips(o.receiver_profile)}</span>
-                <span>Window: <strong>${esc(o.earliest_delivery_hhmm)}–${esc(o.latest_delivery_hhmm)}</strong></span>
-                <span>Contact: <span class="muted">Hidden until accept</span></span>
+              <div class="route-pill-box">
+                <div class="route-stops">
+                  <span class="route-stop"><span class="route-stop-dot"></span>${esc(o.canteen)}</span>
+                  <span class="route-dash-line" aria-hidden="true"></span>
+                  <span class="route-stop"><span class="route-stop-pin" aria-hidden="true">📍</span>${esc(o.location)}</span>
+                </div>
+                <div class="kv" style="margin:0; justify-content:space-between;">
+                  <span>Window: <strong class="mono">${esc(o.earliest_delivery_hhmm)}–${esc(o.latest_delivery_hhmm)}</strong></span>
+                  <span>Contact: <span class="muted">Hidden until accept</span></span>
+                </div>
               </div>
-              <div class="row" style="margin-top:8px;">
-                <button class="primary sm" data-accept-order="${esc(o.order_id)}" ${disabledReason ? "disabled" : ""}>
+              <div class="row" style="justify-content:flex-end;">
+                <button class="success btn-accept-hero" data-accept-order="${esc(o.order_id)}" ${disabledReason ? "disabled" : ""}>
                   ${disabledReason || "Accept Order"}
                 </button>
               </div>
-            </div>
+            </article>
           `;
         }).join("");
         openContainer.querySelectorAll("[data-accept-order]").forEach((btn) => {
@@ -340,6 +544,7 @@
             try {
               const res = await apiPost("/api/orders/accept", { student_id: currentStudent, order_id: btn.dataset.acceptOrder });
               showToast(`Accepted ${btn.dataset.acceptOrder} into Batch ${res.batch_id}!`);
+              if (typeof playSantaChime === "function") playSantaChime("confirm");
               poll();
             } catch (err) { showToast(err.message, true); }
           });
@@ -351,11 +556,12 @@
       const delayBanner = o.kitchen_delay_note
         ? `<div class="delay-note">⏱ Kitchen delay until <strong>${esc(o.kitchen_delayed_until_hhmm)}</strong>: ${esc(o.kitchen_delay_note)}</div>`
         : "";
+      const foodArt = typeof santaFoodIcon === "function" ? santaFoodIcon(o.food) : "";
       let controls = "";
       if (o.status === "ACCEPTED") {
         controls = `
           <div class="divider"></div>
-          <div class="muted" style="margin-bottom:6px;">
+          <div class="muted" style="margin-bottom:8px;">
             ${o.expected_bill_time_hhmm
               ? `Expected bill time set to <strong>${esc(o.expected_bill_time_hhmm)}</strong> (buffer satisfied; R can still cancel before billing).`
               : `⚠️ <strong>5-min anti-spam buffer until ${esc(o.buffer_deadline_hhmm)}</strong> — set expected bill time OR mark billed before then!`}
@@ -372,12 +578,12 @@
               <label>Option 2: Mark Billed + Expected Delivery (HH:MM)</label>
               <div class="row">
                 <input data-bill-eta-input="${esc(o.order_id)}" placeholder="e.g. 20:25" style="flex:1;" />
-                <input data-bill-ref-input="${esc(o.order_id)}" placeholder="Bill ref (opt)" style="width:105px;" />
+                <input data-bill-ref-input="${esc(o.order_id)}" placeholder="Bill ref (opt)" style="width:110px;" />
                 <button class="warn sm" data-mark-billed="${esc(o.order_id)}">Mark Billed</button>
               </div>
             </div>
           </div>
-          <div class="row" style="margin-top:8px;">
+          <div class="row" style="margin-top:10px;">
             <button class="danger sm" data-withdraw="${esc(o.order_id)}">Withdraw (Before Billing)</button>
           </div>
         `;
@@ -385,12 +591,12 @@
         const showDeliveringBtn = o.status === "BILLED" || (o.status === "CANCEL_REQUESTED" && o.cancel_pre_state === "BILLED");
         controls = `
           <div class="divider"></div>
-          <div class="lock-note" style="margin-bottom:8px;">
+          <div class="lock-note" style="margin-bottom:10px;">
             🔒 Billed (${esc(o.bill_ref)}) · Expected delivery <strong>${esc(o.expected_delivery_time_hhmm)}</strong> · ${o.status === "CANCEL_REQUESTED" ? "Cancellation requested — OTP verification &amp; handoff details remain visible until accepted or reverted." : "Cancellation requires both participants."}
           </div>
           <div class="row">
             ${showDeliveringBtn ? `<button class="primary sm" data-delivering="${esc(o.order_id)}">Collected / Delivering</button>` : ""}
-            <input data-otp-input="${esc(o.order_id)}" placeholder="R's 4-digit OTP" maxlength="4" style="width:140px;" />
+            <input data-otp-input="${esc(o.order_id)}" placeholder="R's 4-digit OTP" maxlength="4" style="width:146px;" />
             <button class="success sm" data-verify-otp="${esc(o.order_id)}">Verify OTP</button>
             ${cancellation.render(o.order_id)}
             <button class="warn sm" data-report-issue="${esc(o.order_id)}">Report Issue</button>
@@ -421,13 +627,20 @@
       return `
         <div class="item-card">
           <div class="item-head">
-            <div><strong>${esc(o.order_id)}</strong> ${batchBadge(o.batch_id)} · ${esc(o.food)} → <strong>${esc(o.location)}</strong></div>
+            <div class="wish-card-left">
+              ${foodArt ? `<div class="food-art-box" style="width:46px;height:46px;">${foodArt}</div>` : ""}
+              <div>
+                <strong>${esc(o.order_id)}</strong> ${batchBadge(o.batch_id)} · ${esc(o.food)} → <strong>${esc(o.location)}</strong>
+                <div class="kv" style="margin:2px 0 0;">
+                  <span>R: <strong>${esc(o.receiver_id)}</strong> ${profileChips(o.receiver_profile)}</span>
+                  <span>Phone: <strong class="mono">${esc(o.receiver_contact || "Hidden")}</strong></span>
+                </div>
+              </div>
+            </div>
             ${statusBadge(o.status)}
           </div>
           <div class="kv">
-            <span>Receiver: <strong>${esc(o.receiver_id)}</strong> ${profileChips(o.receiver_profile)}</span>
-            <span>R Phone: <strong class="mono">${esc(o.receiver_contact || "Hidden")}</strong></span>
-            <span>Window: <strong>${esc(o.earliest_delivery_hhmm)}–${esc(o.latest_delivery_hhmm)}</strong></span>
+            <span>Window: <strong class="mono">${esc(o.earliest_delivery_hhmm)}–${esc(o.latest_delivery_hhmm)}</strong></span>
           </div>
           ${delayBanner}
           ${controls}
@@ -456,6 +669,7 @@
           try {
             await apiPost("/api/orders/bill", { student_id: currentStudent, order_id: oid, expected_delivery_time: eta, bill_ref: ref });
             showToast(`${oid} marked BILLED! Cancel/withdraw is now locked.`);
+            if (typeof playSantaChime === "function") playSantaChime("confirm");
             poll();
           } catch (err) { showToast(err.message, true); }
         });
@@ -500,6 +714,7 @@
           try {
             await apiPost("/api/orders/delivering", { student_id: currentStudent, order_id: oid });
             showToast(`${oid} is now DELIVERING.`);
+            if (typeof playSantaChime === "function") playSantaChime("near");
             poll();
           } catch (err) { showToast(err.message, true); }
         });
@@ -511,6 +726,7 @@
           try {
             await apiPost("/api/orders/verify-otp", { student_id: currentStudent, order_id: oid, otp });
             showToast(`OTP verified! ${oid} DELIVERED (+10 non-cash pts).`);
+            if (typeof playSantaChime === "function") playSantaChime("complete");
             poll();
           } catch (err) { showToast(err.message, true); }
         });
@@ -523,6 +739,7 @@
           try {
             await apiPost("/api/orders/report-issue", { actor_id: currentStudent, order_id: oid, reason });
             showToast(`${oid} escalated to MANUAL_REVIEW.`);
+            if (typeof playSantaChime === "function") playSantaChime("alert");
             poll();
           } catch (err) { showToast(err.message, true); }
         });

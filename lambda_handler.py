@@ -8,12 +8,97 @@ from __future__ import annotations
 
 import base64
 import json
+import mimetypes
 import os
+from pathlib import Path
 from typing import Any
 
 from aws_store import DynamoDBStore
+from demo_scenarios import compute_demand_pulse_fallback, run_demo_scenario
 from relay import DEFAULT_CANTEEN, DEFAULT_CAPACITY, RelayEngine, RelayError
 from store import ConcurrencyConflictError, InMemoryStore, StateStore
+
+PAGE_ROUTES = {
+    "/": "index.html",
+    "/index.html": "index.html",
+    "/app": "index.html",
+    "/source": "source.html",
+    "/source.html": "source.html",
+    "/receiver": "receiver.html",
+    "/receiver.html": "receiver.html",
+    "/monitor": "monitor.html",
+    "/monitor.html": "monitor.html",
+}
+
+_LOCAL_WEB_DIR = Path(__file__).resolve().parent / "web"
+_S3_CLIENT: Any | None = None
+
+
+def _get_s3_client() -> Any:
+    global _S3_CLIENT
+    if _S3_CLIENT is None:
+        import boto3  # Imported lazily so local mocked tests need no boto3
+
+        _S3_CLIENT = boto3.client("s3")
+    return _S3_CLIENT
+
+
+def _serve_web_object(rel_path: str) -> dict[str, Any]:
+    clean_rel = rel_path.lstrip("/")
+    if not clean_rel or ".." in Path(clean_rel).parts:
+        return _json_response(403, {"ok": False, "error": "Forbidden"})
+
+    mime, _ = mimetypes.guess_type(clean_rel)
+    if clean_rel.endswith(".js"):
+        mime = "application/javascript"
+    elif clean_rel.endswith(".css"):
+        mime = "text/css"
+    elif clean_rel.endswith(".html"):
+        mime = "text/html"
+    content_type = mime or "application/octet-stream"
+    is_text = content_type.startswith("text/") or content_type in {
+        "application/javascript",
+        "application/json",
+        "image/svg+xml",
+    }
+
+    bucket = os.environ.get("FOODRELAY_WEB_BUCKET", "").strip()
+    data: bytes | None = None
+    if bucket:
+        try:
+            obj = _get_s3_client().get_object(Bucket=bucket, Key=clean_rel)
+            data = obj["Body"].read()
+        except Exception as exc:
+            err_code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
+            if err_code in {"NoSuchKey", "404", "AccessDenied"}:
+                data = None
+            else:
+                return _json_response(500, {"ok": False, "error": f"Failed to load web asset: {exc}"})
+
+    if data is None:
+        candidate = (_LOCAL_WEB_DIR / clean_rel).resolve()
+        if _LOCAL_WEB_DIR.resolve() not in candidate.parents or not candidate.is_file():
+            return _json_response(404, {"ok": False, "error": "Not found"})
+        data = candidate.read_bytes()
+
+    headers = {
+        "Content-Type": f"{content_type}; charset=utf-8" if is_text else content_type,
+        "Cache-Control": "no-store",
+        "X-FoodRelay-Backend": "aws" if os.environ.get("FOODRELAY_TABLE", "").strip() else "local",
+    }
+    if is_text:
+        return {
+            "statusCode": 200,
+            "headers": headers,
+            "body": data.decode("utf-8"),
+            "isBase64Encoded": False,
+        }
+    return {
+        "statusCode": 200,
+        "headers": headers,
+        "body": base64.b64encode(data).decode("ascii"),
+        "isBase64Encoded": True,
+    }
 
 CORS_HEADERS = {
     "Content-Type": "application/json; charset=utf-8",
@@ -21,16 +106,24 @@ CORS_HEADERS = {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Headers": "Content-Type,Idempotency-Key",
     "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+    "Access-Control-Expose-Headers": "X-Idempotent-Replay,X-FoodRelay-Backend",
 }
 
 _DEFAULT_MEM_STORE = InMemoryStore()
 _LOCAL_IDEMPOTENCY: dict[tuple[str, str], tuple[int, dict[str, Any]]] = {}
 
 
-def _json_response(status: int, payload: dict[str, Any], idempotent_replay: bool = False) -> dict[str, Any]:
+def _json_response(
+    status: int,
+    payload: dict[str, Any],
+    idempotent_replay: bool = False,
+    backend_mode: str | None = None,
+) -> dict[str, Any]:
     headers = dict(CORS_HEADERS)
     if idempotent_replay:
         headers["X-Idempotent-Replay"] = "true"
+    if backend_mode:
+        headers["X-FoodRelay-Backend"] = backend_mode
     return {
         "statusCode": status,
         "headers": headers,
@@ -73,32 +166,7 @@ def _parse_body(event: dict[str, Any]) -> dict[str, Any]:
 
 
 def _compute_demand_pulse_fallback(engine: RelayEngine) -> list[dict[str, Any]]:
-    groups: dict[tuple[str, str], dict[str, Any]] = {}
-    for order in engine.orders.values():
-        if order.status != "OPEN":
-            continue
-        key = (order.canteen.strip().lower(), order.location.strip().lower())
-        entry = groups.setdefault(
-            key,
-            {"canteen": order.canteen, "location": order.location, "open_count": 0},
-        )
-        entry["open_count"] += 1
-
-    active_canteens = {s.canteen.strip().lower() for s in engine.sources.values() if s.active}
-    pulse: list[dict[str, Any]] = []
-    for (canteen_key, _), entry in groups.items():
-        if entry["open_count"] >= 2 and canteen_key not in active_canteens:
-            count = entry["open_count"]
-            pulse.append(
-                {
-                    "canteen": entry["canteen"],
-                    "location": entry["location"],
-                    "open_count": count,
-                    "potential_points": count * 10 + (count // 3) * 5,
-                }
-            )
-    pulse.sort(key=lambda item: (-item["open_count"], item["canteen"], item["location"]))
-    return pulse
+    return compute_demand_pulse_fallback(engine)
 
 
 def _call_phase1(engine: RelayEngine, method_name: str, issue_ref: str, *args: Any, **kwargs: Any) -> tuple[bool, Any]:
@@ -147,25 +215,47 @@ def handle_event(
 ) -> dict[str, Any]:
     """Testable Lambda core entrypoint accepting an optional StateStore."""
     active_store = _resolve_store(store)
+    backend_mode = "aws" if isinstance(active_store, DynamoDBStore) else "local"
     method, path = _extract_method_and_path(event)
 
     if method == "OPTIONS":
         return {"statusCode": 204, "headers": CORS_HEADERS, "body": ""}
+
+    if method == "GET" and not path.startswith("/api/"):
+        if path == "/sw.js":
+            res = _serve_web_object("sw.js")
+            if isinstance(res, dict) and isinstance(res.get("headers"), dict):
+                res["headers"]["Service-Worker-Allowed"] = "/"
+            return res
+        if path in PAGE_ROUTES:
+            return _serve_web_object(PAGE_ROUTES[path])
+        if path.startswith("/static/"):
+            return _serve_web_object(path.removeprefix("/static/"))
+        return _json_response(404, {"ok": False, "error": f"Not found: {path}"})
 
     if method == "GET":
         qs = _extract_query_params(event)
         try:
             version, engine = _load_engine(active_store)
             if path == "/api/health":
-                return _json_response(200, {"ok": True, "backend": type(active_store).__name__, "version": version})
+                is_aws = isinstance(active_store, DynamoDBStore)
+                health_payload: dict[str, Any] = {
+                    "ok": True,
+                    "backend": type(active_store).__name__,
+                    "mode": backend_mode,
+                    "version": version,
+                }
+                if is_aws:
+                    health_payload["table"] = active_store.table_name
+                return _json_response(200, health_payload, backend_mode=backend_mode)
             if path == "/api/view/source":
-                return _json_response(200, {"ok": True, "data": engine.get_source_view(qs.get("student_id", "ST04"))})
+                return _json_response(200, {"ok": True, "data": engine.get_source_view(qs.get("student_id", "ST04"))}, backend_mode=backend_mode)
             if path == "/api/view/receiver":
-                return _json_response(200, {"ok": True, "data": engine.get_receiver_view(qs.get("student_id", "ST01"))})
+                return _json_response(200, {"ok": True, "data": engine.get_receiver_view(qs.get("student_id", "ST01"))}, backend_mode=backend_mode)
             if path == "/api/view/monitor":
-                return _json_response(200, {"ok": True, "data": engine.get_monitor_view()})
+                return _json_response(200, {"ok": True, "data": engine.get_monitor_view()}, backend_mode=backend_mode)
             if path == "/api/snapshot":
-                return _json_response(200, {"ok": True, "data": {"version": version, "snapshot": engine.to_snapshot()}})
+                return _json_response(200, {"ok": True, "data": {"version": version, "snapshot": engine.to_snapshot()}}, backend_mode=backend_mode)
             if path == "/api/audit/verify":
                 ok, result = _call_phase1(engine, "verify_audit_chain", "#2 (P1-CORE-2)")
                 if not ok:
@@ -189,13 +279,20 @@ def handle_event(
         if cached is not None:
             return _json_response(cached[0], cached[1], idempotent_replay=True)
 
+    engine: RelayEngine | None = None
+    version = 0
+    initial_event_count = 0
     try:
         body = _parse_body(event)
         version, engine = _load_engine(active_store)
+        initial_event_count = len(engine.events)
         status_code = 200
         payload: dict[str, Any]
 
-        if path == "/api/orders":
+        if path == "/api/demo/scenario":
+            result = run_demo_scenario(engine, str(body.get("scenario", "")))
+            payload = {"ok": True, "data": result}
+        elif path == "/api/orders":
             order = engine.create_order(
                 receiver_id=body.get("receiver_id", ""),
                 food=body.get("food", ""),
@@ -204,6 +301,8 @@ def handle_event(
                 latest_delivery=body.get("latest_delivery", ""),
                 contact_number=body.get("contact_number", ""),
                 canteen=body.get("canteen", DEFAULT_CANTEEN),
+                auto_expire_minutes=body.get("auto_expire_minutes"),
+                retry_of_order_id=body.get("retry_of_order_id"),
             )
             status_code = 201
             payload = {"ok": True, "order_id": order.order_id}
@@ -304,6 +403,8 @@ def handle_event(
             if isinstance(minutes, str) and minutes.isdigit():
                 minutes = int(minutes)
             payload = {"ok": True, "data": engine.advance_time(minutes)}
+        elif path == "/api/clock/sync":
+            payload = {"ok": True, "data": engine.sync_real_clock(body.get("time"))}
         elif path == "/api/clock/jump":
             payload = {"ok": True, "data": engine.jump_to_time(body.get("time", ""))}
         elif path == "/api/orders/dispatch":
@@ -349,6 +450,24 @@ def handle_event(
             if not ok:
                 return _json_response(501, result)
             payload = {"ok": True, **(result if isinstance(result, dict) else {"order_id": result.order_id, "status": result.status})}
+        elif path == "/api/orders/cancel-revert":
+            order = engine.revert_cancel_request(
+                actor_id=body.get("actor_id", ""),
+                order_id=body.get("order_id", ""),
+                note=body.get("note", ""),
+            )
+            payload = {"ok": True, "order_id": order.order_id, "status": order.status}
+        elif path == "/api/orders/cancel-rate":
+            penalty_points = body.get("penalty_points")
+            if isinstance(penalty_points, str) and penalty_points.isdigit():
+                penalty_points = int(penalty_points)
+            order = engine.submit_cancel_penalty_rating(
+                rater_id=body.get("rater_id", ""),
+                order_id=body.get("order_id", ""),
+                penalty_points=penalty_points,
+                note=body.get("note", ""),
+            )
+            payload = {"ok": True, "order_id": order.order_id, "status": order.status}
         elif path == "/api/orders/chat":
             ok, result = _call_phase1(
                 engine,
@@ -361,6 +480,31 @@ def handle_event(
             if not ok:
                 return _json_response(501, result)
             payload = {"ok": True, **(result if isinstance(result, dict) else {"data": result})}
+        elif path == "/api/auth/login":
+            account = engine.register_or_login(
+                username=body.get("username", ""),
+                password=body.get("password", ""),
+                mode=body.get("mode", "login"),
+                display_name=body.get("display_name", ""),
+                contact_number=body.get("contact_number", ""),
+                default_address=body.get("default_address", ""),
+            )
+            payload = {"ok": True, "account": account}
+        elif path == "/api/auth/guest":
+            account = engine.login_guest(
+                name=body.get("name", ""),
+                contact_number=body.get("contact_number", ""),
+                default_address=body.get("default_address", ""),
+            )
+            payload = {"ok": True, "account": account}
+        elif path == "/api/profile/update":
+            account = engine.update_profile(
+                student_id=body.get("student_id", ""),
+                display_name=body.get("display_name"),
+                contact_number=body.get("contact_number"),
+                default_address=body.get("default_address"),
+            )
+            payload = {"ok": True, "account": account}
         elif path == "/api/reset":
             engine.reset()
             version = active_store.clear()
@@ -372,10 +516,17 @@ def handle_event(
         active_store.save(engine.to_snapshot(), expected_version=version)
         if idem_key and path != "/api/reset":
             _put_idem(active_store, path, idem_key, status_code, payload)
-        return _json_response(status_code, payload)
+        return _json_response(status_code, payload, backend_mode=backend_mode)
     except ConcurrencyConflictError as exc:
         return _json_response(409, {"ok": False, "error": str(exc), "code": "CONCURRENCY_CONFLICT"})
     except RelayError as exc:
+        # Persist blocked-attempt audit events logged by RelayEngine._fail() so
+        # Monitor and SHA-256 hash chain match local server behavior exactly.
+        if engine is not None and len(engine.events) > initial_event_count:
+            try:
+                active_store.save(engine.to_snapshot(), expected_version=version)
+            except ConcurrencyConflictError:
+                pass
         return _json_response(400, {"ok": False, "error": str(exc)})
     except Exception as exc:  # pragma: no cover - defensive Lambda boundary
         return _json_response(500, {"ok": False, "error": f"Server error: {exc}"})

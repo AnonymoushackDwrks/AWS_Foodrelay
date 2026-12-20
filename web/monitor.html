@@ -3,30 +3,66 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>FoodRelay — Interaction Monitor</title>
+  <title>SantaRelay — Interaction Monitor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
-<body>
+<body class="has-bottom-nav">
   <header class="topbar">
     <div class="brand">
-      <span>FoodRelay</span>
-      <span class="role-pill role-monitor">M2 Monitor &amp; Scenarios</span>
+      <a class="brand-mark" href="/">
+        Santa<span class="brand-relay">Relay<svg viewBox="0 0 68 8" class="brand-relay-trail" aria-hidden="true"><path d="M 2 5 C 20 7, 44 2, 66 4" fill="none" stroke="#F5C451" stroke-width="2.2" stroke-linecap="round"></path></svg></span>
+      </a>
+      <span class="role-pill role-monitor">Interaction Monitor</span>
     </div>
-    <div class="nav-links">
+    <nav class="nav-links" aria-label="Primary navigation">
       <a href="/">Hub</a>
-      <a href="/source">Source</a>
-      <a href="/receiver">Receiver</a>
+      <a href="/source">Source (S)</a>
+      <a href="/receiver">Receiver (R)</a>
       <a href="/monitor" class="active">Monitor</a>
+    </nav>
+    <div class="topbar-right">
+      <button type="button" class="toggle-chip" data-snow-toggle aria-pressed="true" title="Toggle falling snow">
+        <svg class="chip-icon" viewBox="0 0 24 24" fill="none" stroke="#67E8F9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/><path d="m20 16-4-4 4-4"/><path d="m4 8 4 4-4 4"/></svg>
+        <span data-toggle-label>Snow on</span>
+      </button>
+      <button type="button" class="toggle-chip" data-sound-toggle aria-pressed="true" title="Toggle notification chimes">
+        <svg class="chip-icon" viewBox="0 0 24 24" fill="none" stroke="#F5C451" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+        <span data-toggle-label>Chimes on</span>
+      </button>
+      <div class="clock-chip" id="clockChip">--:--</div>
     </div>
-    <div class="clock-chip" id="clockChip">--:--</div>
   </header>
 
   <main class="container">
     <div id="toast" class="toast"></div>
     <section class="card" id="apiBackendBar"></section>
 
+    <!-- Live KPI Summary Strip -->
+    <div class="kpi-grid" aria-label="Live session metrics">
+      <div class="kpi-card">
+        <span class="kpi-label">Active Partners</span>
+        <span class="kpi-value pine" id="kpiActiveSources">0</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Active Wishes</span>
+        <span class="kpi-value cyan" id="kpiActiveOrders">0</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Delivered</span>
+        <span class="kpi-value gold" id="kpiDelivered">0</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Audit Events</span>
+        <span class="kpi-value" id="kpiEvents">0</span>
+      </div>
+    </div>
+
+    <!-- Virtual Clock & Demo Scenarios -->
     <section class="card">
-      <div class="row" style="justify-content:space-between;">
+      <div class="row" style="justify-content:space-between; gap:12px;">
         <div class="row">
           <span class="muted"><strong>Virtual Clock:</strong></span>
           <button class="sm" data-adv="1">+1m</button>
@@ -34,7 +70,7 @@
           <button class="sm" data-adv="5">+5m</button>
           <button class="sm" data-adv="10">+10m</button>
           <button class="sm" data-adv="30">+30m</button>
-          <input id="jumpInput" placeholder="HH:MM" style="width:82px; padding:4px 8px;" />
+          <input id="jumpInput" placeholder="HH:MM" style="width:92px; min-height:34px; padding:5px 9px;" />
           <button class="primary sm" id="btnJump">Jump</button>
         </div>
         <button class="danger sm" id="btnReset">Reset Session</button>
@@ -49,56 +85,107 @@
       </div>
     </section>
 
+    <!-- Honor Score & Points Board -->
     <section class="card">
       <h2>
-        <span>Honor Score &amp; Points Board (Privacy-Safe)</span>
+        <span class="section-heading-group">
+          <span class="heading-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </span>
+          Honor Score &amp; Points Board (Privacy-Safe)
+        </span>
         <span class="muted">Honor % = (completed + 3) / (completed + faults + 3) · Non-cash points · Raw order counts hidden</span>
       </h2>
-      <div class="row" id="honorBoard"></div>
+      <div class="row" id="honorBoard" style="align-items:stretch;"></div>
     </section>
 
-    <section class="card" id="reviewCard" style="display:none;">
-      <h2><span>Coordinator Manual Review Queue</span><span class="badge badge-manual_review" id="reviewCount">0</span></h2>
+    <!-- Manual Review Queue -->
+    <section class="card" id="reviewCard" style="display:none; border-color:rgba(249,115,22,0.6);">
+      <h2>
+        <span>Coordinator Manual Review Queue</span>
+        <span class="badge badge-manual_review" id="reviewCount">0</span>
+      </h2>
       <div id="reviewQueue"></div>
     </section>
 
     <div class="grid-2">
       <section class="card">
-        <h2><span>All Source Listings</span><span class="muted" id="srcCount">0</span></h2>
-        <div id="sourcesTable"></div>
+        <h2><span>All Source Listings</span><span class="badge" id="srcCount">0</span></h2>
+        <div class="table-scroll" id="sourcesTable"></div>
       </section>
 
       <section class="card">
-        <h2><span>Batches (3R–1S)</span><span class="muted" id="batchCount">0</span></h2>
-        <div id="batchesTable"></div>
+        <h2><span>Batches (3R–1S)</span><span class="badge" id="batchCount">0</span></h2>
+        <div class="table-scroll" id="batchesTable"></div>
       </section>
     </div>
 
     <section class="card">
-      <h2><span>All Orders (Tester View + Quick Kitchen Delay)</span><span class="muted" id="ordCount">0</span></h2>
-      <div id="ordersTable"></div>
+      <h2>
+        <span>All Orders (Tester View + Quick Kitchen Delay)</span>
+        <span class="badge" id="ordCount">0</span>
+      </h2>
+      <div class="table-scroll" id="ordersTable"></div>
     </section>
 
     <div class="grid-2">
       <section class="card">
-        <h2><span>Append-Only Rewards Ledger (Non-Cash Points)</span><span class="muted">Idempotent event_id</span></h2>
-        <div id="rewardsTable"></div>
+        <h2>
+          <span>Append-Only Rewards Ledger (Non-Cash Points)</span>
+          <span class="muted">Idempotent event_id</span>
+        </h2>
+        <div class="table-scroll" id="rewardsTable"></div>
       </section>
 
       <section class="card">
         <h2 class="audit-heading">
-          <span>Live Interaction &amp; Audit Timeline</span>
-          <button type="button" class="sm" id="verifyAudit">Verify Audit Chain</button>
+          <span class="section-heading-group">
+            <span class="heading-icon pine">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+            </span>
+            Live Interaction &amp; Audit Timeline
+          </span>
+          <button type="button" class="sm primary" id="verifyAudit">Verify Audit Chain</button>
         </h2>
         <div id="auditResult" class="audit-result" role="status" hidden>
           <strong id="auditMessage"></strong>
           <span id="auditDetails" class="mono"></span>
         </div>
-        <div id="eventsTable"></div>
+        <div class="table-scroll" id="eventsTable"></div>
       </section>
     </div>
   </main>
 
+  <nav class="mobile-bottom-nav" aria-label="Mobile navigation">
+    <ul>
+      <li>
+        <a href="/">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          <span>Hub</span>
+        </a>
+      </li>
+      <li>
+        <a href="/source">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+          <span>Source</span>
+        </a>
+      </li>
+      <li>
+        <a href="/receiver">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/></svg>
+          <span>Receiver</span>
+        </a>
+      </li>
+      <li>
+        <a href="/monitor" class="active" aria-current="page">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          <span>Monitor</span>
+        </a>
+      </li>
+    </ul>
+  </nav>
+
+  <script src="/static/festive.js"></script>
   <script src="/static/app.js"></script>
   <script>
     const verifyAudit = document.getElementById("verifyAudit");
@@ -164,6 +251,7 @@
         const details = `${entries} ${entries === 1 ? "entry" : "entries"}${hasHash ? ` · Head hash: ${headHash}` : ""}`;
         showAuditResult(valid ? "valid" : "invalid", valid ? "Audit chain was valid when checked."
           : "Audit chain failed the integrity check.", details);
+        if (typeof playSantaChime === "function") playSantaChime(valid ? "complete" : "alert");
       } catch {
         if (auditRequest === request) {
           showAuditResult("error", "Could not verify the audit chain. Try again.");
@@ -182,9 +270,24 @@
       document.getElementById("batchCount").textContent = `${data.batches.length} total`;
       document.getElementById("ordCount").textContent = `${data.orders.length} total`;
 
+      const kpiSrc = document.getElementById("kpiActiveSources");
+      const kpiOrd = document.getElementById("kpiActiveOrders");
+      const kpiDel = document.getElementById("kpiDelivered");
+      const kpiEvt = document.getElementById("kpiEvents");
+      if (kpiSrc) kpiSrc.textContent = String(data.sources.filter((s) => s.active).length);
+      if (kpiOrd) kpiOrd.textContent = String(data.orders.filter((o) => !["DELIVERED", "CANCELLED", "CANCELLED_MUTUAL", "EXPIRED"].includes(o.status)).length);
+      if (kpiDel) kpiDel.textContent = String(data.orders.filter((o) => o.status === "DELIVERED").length);
+      if (kpiEvt) kpiEvt.textContent = String(data.events.length);
+
       document.getElementById("honorBoard").innerHTML = data.students.map((s) => `
-        <div class="item-card" style="margin:0; min-width:165px; flex:1;">
-          <div style="font-weight:700; margin-bottom:4px;">${esc(s.student_id)}</div>
+        <div class="honor-card">
+          <div class="honor-card-head">
+            <span class="avatar-circle" aria-hidden="true">${esc(String(s.student_id || "?").slice(-2))}</span>
+            <div>
+              <div style="font-weight:700; color:var(--text);">${esc(s.student_id)}</div>
+              <div class="muted" style="font-size:11px;">${esc(studentDisplayLabel(s.student_id))}</div>
+            </div>
+          </div>
           <div class="row">${profileChips(s)}</div>
         </div>
       `).join("");
@@ -292,7 +395,7 @@
                 <tr>
                   <td class="mono">${esc(r.event_id)}</td>
                   <td><strong>${esc(r.student_id)}</strong></td>
-                  <td class="mono">+${esc(r.points)}</td>
+                  <td class="mono" style="color:var(--candlelight);font-weight:700;">+${esc(r.points)}</td>
                   <td>${esc(r.reason)}</td>
                 </tr>
               `).join("")}
