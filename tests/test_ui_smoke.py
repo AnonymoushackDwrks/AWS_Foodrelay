@@ -423,9 +423,10 @@ class TestSourceUiSmoke(unittest.TestCase):
   assert.match(ordersList.innerHTML, /Waiting for a Source to respond by <strong>19:52/);
   assert.doesNotMatch(ordersList.innerHTML, /PRIVATE_|data-open-chat|class="otp-box"/);
   const cancel = ordersList.cancelButtons[0];
+  context.window.prompt = () => "Changed mind";
   const submission = cancel.handlers.click();
   await cancel.handlers.click();
-  const post = request("/api/orders/cancel", { receiver_id: student, order_id: "O1" });
+  const post = request("/api/orders/cancel", { receiver_id: student, order_id: "O1", reason: "Changed mind" });
   assert.equal(requests.length, 0);
   context.tick();
   reply(request(participantView), offeredView);
@@ -487,7 +488,8 @@ class TestSourceUiSmoke(unittest.TestCase):
   assert.match(ordersList.innerHTML, /Your request is pending/);
   assert.match(ordersList.innerHTML, /&lt;Food unavailable&gt;/);
   assert.match(ordersList.innerHTML, /Requested at 19:50/);
-  assert.doesNotMatch(ordersList.innerHTML, /data-cancellation-action/);
+  assert.doesNotMatch(ordersList.innerHTML, /data-cancellation-action="(approve|reject)"/);
+  assert.match(ordersList.innerHTML, /data-cancellation-action="revert"/);
   cancellationAction("approve");
   await submitCancellation();
   assert.equal(requests.length, 0);
@@ -504,7 +506,8 @@ class TestSourceUiSmoke(unittest.TestCase):
   const expected = "OUTCOME";
   reply(request(participantView), billedView("CANCEL_REQUESTED", { cancel_reason: "Need help" }));
   await flush();
-  assert.doesNotMatch(ordersList.innerHTML, /data-cancellation-action/);
+  assert.doesNotMatch(ordersList.innerHTML, /data-cancellation-action="(approve|reject)"/);
+  assert.match(ordersList.innerHTML, /data-cancellation-action="revert"/);
   context.tick();
   const update = request(participantView);
   reply(update, billedView("CANCEL_REQUESTED", {
