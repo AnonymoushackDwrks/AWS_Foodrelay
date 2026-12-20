@@ -150,10 +150,16 @@ class Student:
         faults = self._faults_as_s + self._faults_as_r
         return round(100 * (completed + HONOR_PRIOR) / (completed + faults + HONOR_PRIOR))
 
-    def avg_rating(self) -> float | None:
+    def avg_rating(self) -> float:
         if not self._ratings_received:
-            return None
+            return 5.0
         return round(sum(self._ratings_received) / len(self._ratings_received), 2)
+
+    def rank_label(self) -> str:
+        """Display rank label: 'Newbie' until rated, then honor tier."""
+        if not self._ratings_received:
+            return "Newbie"
+        return self.honor_tier().title()
 
     def honor_tier(self) -> str:
         score = self.honor_score()
@@ -178,6 +184,7 @@ class Student:
             "student_id": self.student_id,
             "honor_score": self.honor_score(),
             "avg_rating": self.avg_rating(),
+            "rank_label": self.rank_label(),
         }
 
     def to_snapshot(self) -> dict[str, Any]:

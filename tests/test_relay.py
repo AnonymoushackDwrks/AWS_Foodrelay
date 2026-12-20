@@ -112,7 +112,9 @@ class TestRelayM1(unittest.TestCase):
 
         # Privacy check: public profile exposes NO raw order counts
         profile = self.engine.students["ST04"].public_profile()
-        self.assertEqual(set(profile.keys()), {"student_id", "honor_score", "avg_rating"})
+        self.assertEqual(set(profile.keys()), {"student_id", "honor_score", "avg_rating", "rank_label"})
+        self.assertEqual(self.engine.students["ST02"].avg_rating(), 5.0)
+        self.assertEqual(self.engine.students["ST02"].rank_label(), "Newbie")
 
     def test_two_layer_sorting_time_then_location(self) -> None:
         order = self.engine.create_order(
