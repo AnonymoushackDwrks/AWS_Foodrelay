@@ -1,60 +1,95 @@
-# FoodRelay — 2–3 Minute Demo Video Script
+# FoodRelay | Three dinners, one winter walk
 
-> **Target Length:** 2:30 – 2:55 (under 3:00 hard cap)  
-> **Setup Before Recording:** Run `.\start_simulator.ps1` (or `python3 server.py`) so all 3 tabs are open side-by-side:  
-> - Tab 1: **Source** (`/source?student=ST04`)  
-> - Tab 2: **Receiver** (`/receiver?student=ST01`)  
-> - Tab 3: **Monitor** (`/monitor`)  
-> - Terminal ready for **Live AWS DynamoDB Race Proof** (`pytest` / `unittest` or `curl` script).
+**Recording plan · 2 min 45 s** including the end card. Read only the quoted lines. Prepare the terminal and browser tabs before recording. Cut typing and polling delays. Label the simulator footage **Local demo**.
 
----
+## Set up off camera
 
-## Beat-by-Beat Script
+From the repository root, run `python server.py` in a fresh terminal. Open these pages side by side.
 
-### 0:00 – 0:20 | Hook & Problem (Monitor Tab)
-- **Visual:** Show FoodRelay hub/Monitor briefly. Mention evening hostel dinner rush — students walking from Main Canteen back to H3/H4/Library anyway.
-- **Voiceover:** *"FoodRelay turns everyday campus walks into peer-to-peer meal relays — no paid riders, no surge fees, and built on AWS Lambda, HTTP API Gateway, and DynamoDB."*
+- [Source ST04](http://127.0.0.1:8000/source?student=ST04) carries the batch.
+- [Receiver ST01](http://127.0.0.1:8000/receiver?student=ST01) cancels **O1, soup**.
+- [Receiver ST02](http://127.0.0.1:8000/receiver?student=ST02) receives **O2, pasta**.
+- [Monitor](http://127.0.0.1:8000/monitor) shows the batch and audit result. Crop out the tester OTP column and contact details.
 
-### 0:20 – 0:50 | Rapido-Style Auto-Dispatch (`OPEN → OFFERED → ACCEPTED`)
-- **Visual:**
-  1. On **Receiver (`ST01`)**, place order: `Pasta` → `H3 Gate` (free-text destination, no default hostel).
-  2. On **Source (`ST04`)**, turn **Active ON** at Main Canteen (`H3 Gate`, cap `3`, leave `20:00`, walk `10m`).
-  3. Trigger **Auto-Dispatch** (`POST /api/orders/dispatch`) — highlight the `OFFERED` banner with the **2-min response deadline**.
-  4. Point out privacy: phone numbers and OTP remain hidden while `OFFERED`.
-  5. Click **Accept Offer** on `ST04` (mention decline/timeout auto re-dispatches to next best active `S`).
-- **Voiceover:** *"Orders auto-dispatch to the highest-ranked eligible carrier with a 2-minute deadline. If they decline or time out, it automatically skips them and offers the next best carrier."*
+In a second PowerShell window, run this once on the empty local server. Keep the simulator clock at 19:50. Leave the Monitor scenario buttons alone because they reset the session.
 
-### 0:50 – 1:15 | 3R–1S Batching & In-App Order Chat
-- **Visual:**
-  1. On **Monitor**, show `O1` inside batch `B1` (`1/3` slots used) and add 2 more orders heading to `H3 Gate` (`O2`, `O3` → `3/3` slots locked to `H3 Gate`).
-  2. Show **In-App Order Chat** unlocked after accept: send `"Extra sauce please"` from `ST01` → reply `"At the counter now"` from `ST04`.
-  3. Briefly mention **Demand Pulse** (anonymous alert when 2+ `OPEN` orders share a drop spot with 0 active sources).
-- **Voiceover:** *"Trusted carriers (85%+ honor score) can batch up to 3 orders to the same destination in one walk — earning 35 non-cash points instead of 10. Per-order chat unlocks only after acceptance."*
+```powershell
+$api = 'http://127.0.0.1:8000/api'
+function Send-RelayDemoPost($path, $payload) {
+    Invoke-RestMethod "$api/$path" -Method Post -ContentType 'application/json' -Body ($payload | ConvertTo-Json)
+}
+Send-RelayDemoPost 'source/status' @{
+    student_id='ST04'; active=$true; contact_number='9000000004'
+    destination='H3 Gate'; capacity=3; approx_leave_time='20:00'; walk_minutes=10
+}
+1..3 | ForEach-Object {
+    Send-RelayDemoPost 'orders' @{
+        receiver_id="ST0$_"; contact_number="900000000$_"
+        food=@('Soup','Pasta','Roll')[$_ - 1]; location='H3 Gate'
+        earliest_delivery='20:05'; latest_delivery='20:25'
+    }
+}
+```
 
-### 1:15 – 1:45 | Billing Lock & Two-Stage Mutual Cancel
-- **Visual:**
-  1. On **Source (`ST04`)**, mark `O1` **Billed** (`bill_ref` + expected delivery ETA). Note the **Thermal Freshness Guard** warning if carry ETA exceeds 20 min.
-  2. Attempt unilateral cancel/withdraw — show it is **blocked** after billing.
-  3. On **Receiver (`ST01`)**, click **Request Mutual Cancel** (`O1` → `CANCEL_REQUESTED`).
-  4. On **Source (`ST04`)**, show **Approve** (`CANCELLED_MUTUAL`, zero honor penalty, sibling batch orders unaffected) vs **Reject** (`MANUAL_REVIEW`).
-- **Voiceover:** *"Once food is billed at the counter, neither side can cancel unilaterally. One party requests mutual cancel, and only the other party can approve it as `CANCELLED_MUTUAL` or reject it to `MANUAL_REVIEW`."*
+Check for three open orders. O3 belongs to ST03 and stays in the batch. For another take, stop the local server with Ctrl+C, restart and repeat setup. Prepare the benchmark output and choose the AWS clip using the [evidence checklist](QA_CHECKLIST.md#aws-evidence). Never record credentials.
 
-### 1:45 – 2:10 | Blind 4-Digit OTP & SHA-256 Audit Chain
-- **Visual:**
-  1. On **Receiver (`ST01`)**, show the private **4-digit OTP** (`ST04`'s screen shows it hidden).
-  2. On **Source (`ST04`)**, mark **Delivering** → enter wrong OTP (rejected) → enter real OTP → `DELIVERED`!
-  3. On **Monitor**, click **Verify Audit Chain** (`valid: true`, `head_hash`).
-- **Voiceover:** *"The carrier never sees the OTP — only the receiver does. Every transition is SHA-256 hash-chained (`prev_hash → event_hash`), so altering a single record breaks verification."*
+## Recording script
 
-### 2:10 – 2:45 | Live AWS DynamoDB Race Proof & Close
-- **Visual:** Switch to **Terminal** (and/or live API Gateway toggle on Monitor).
-  - Fire **2 simultaneous `POST /api/orders/accept`** requests at the live AWS API Gateway endpoint.
-  - Show output: **exactly 1 succeeds (`200 OK`)** and **1 is rejected (`409` / `400` conflict)** via DynamoDB `ConditionExpression` optimistic locking.
-- **Voiceover:** *"In production on AWS, DynamoDB `ConditionExpression` guarantees zero double-assignments even under simultaneous accept clicks. FoodRelay — peer-to-peer campus delivery, safe by design."*
+### 0:00–0:15 | The festival dinner rush
 
----
+Show all three H3 Gate orders on Monitor and ST04's trip from Main Canteen.
 
-## Quick Recording Tips
-- Record at **1080p** with browser zoom at **110–125%** so OTP, status badges, and terminal output are legible.
-- Keep cursor movements deliberate; pause 1 second on key badges (`OFFERED`, `CANCEL_REQUESTED`, `CANCELLED_MUTUAL`, `valid: true`, `200 / 409`).
-- Re-run `python3 server.py` (or click **Reset Session**) between takes for a clean state (`O1`, `B1`, `100%` honor).
+> It's a cold evening after the campus festival. Three students want dinner at H3 Gate. A fourth is already walking back from the canteen. Can they share that trip and still handle a change of plans?
+
+### 0:15–0:35 | Dispatch one offer
+
+Run this in the setup window. Show O1 moving from `OPEN` to `OFFERED`, the 19:52 deadline, then click **Accept Offer** as ST04.
+
+```powershell
+Send-RelayDemoPost 'orders/dispatch' @{order_id='O1'}
+```
+
+> I trigger dispatch for the soup. FoodRelay ranks eligible carriers and offers it to ST04. They have two simulated minutes to respond. They accept.
+
+### 0:35–0:55 | Three receivers and one carrier
+
+On Source, click **Accept Order** for O2 and O3. Show B1 at 3/3. Open O2 chat as ST02 and send “Meet by the lights?” Reply as ST04, “Yes, H3 Gate.”
+
+> The pasta and roll are going to the same gate. Now one carrier has three orders. The pasta receiver can arrange a meeting spot in their own order chat.
+
+### 0:55–1:25 | O1 only · warmth and cancellation
+
+On O1, enter 20:15 as the delivery ETA and click **Mark Billed**. Show the API result below. On ST01, choose **Request Cancellation**, enter “Staying at the concert” and confirm. Pause on `CANCEL_REQUESTED`. As ST04, **Approve** and confirm. Show `CANCELLED_MUTUAL`.
+
+```powershell
+(Invoke-RestMethod "$api/view/receiver?student_id=ST01").data.my_orders |
+    Select-Object order_id,carry_minutes,warmth_budget_minutes,warmth_warning
+```
+
+> The soup's estimated carry time is 25 minutes. That exceeds our 20-minute warmth budget, so the app flags it. It's an estimate. When the concert runs late, the student asks to cancel. After billing, neither side can cancel alone. The carrier agrees. The pasta and roll stay active.
+
+### 1:25–1:55 | O2 only · handoff
+
+On O2, **Mark Billed** with ETA 20:10, then **Collected / Delivering**. Compare ST02's four-digit code with ST04's empty input. Try a different four-digit code first. At the simulated handoff, enter ST02's code and click **Verify OTP**. Show `DELIVERED` and the 10-point credit. On Monitor, click **Verify Audit Chain**.
+
+> The carrier's screen hides the code. A wrong guess fails. At handoff the receiver shares the code, and the carrier earns ten non-cash points. The audit check verifies the current event chain.
+
+### 1:55–2:15 | Synthetic benchmark
+
+Show the two rows from `python benchmark.py`. Keep **Synthetic · 9 orders · 3 carriers** visible.
+
+> In this simulation, three carriers completed three of nine orders with one slot each. With three slots each, they completed all nine in the same three trips. We haven't measured that effect on campus.
+
+### 2:15–2:40 | AWS evidence · select one take
+
+**Live race, pending verification.** Show the deployed API health response, both accept responses and the persisted carrier for a fresh test order. Use this line only after observing a 200 and a 409 with `CONCURRENCY_CONFLICT`.
+
+> API Gateway sends both requests to Lambda. Both carriers tried to accept the same order. DynamoDB rejected the stale write. Here is the one carrier saved on the order.
+
+**If the second response is 400**, show the actual error and saved assignment. Say “The second request saw an already assigned order and failed validation” only if the response confirms it. Omit the stale-write claim.
+
+**Local alternative, pending evidence.** If using AWS SAM CLI locally, show an actual successful invocation of FoodRelay's Lambda handler and its response. With the in-memory backend, say “Here the AWS SAM CLI runs our Lambda locally. This run uses memory. Our separate offline tests simulate DynamoDB conflicts.” Label the clip **Local SAM**. If neither AWS path is verified, hold the recording for AWS evidence.
+
+### 2:40–2:45 | Close
+
+> FoodRelay. Share the walk home after the festival.
