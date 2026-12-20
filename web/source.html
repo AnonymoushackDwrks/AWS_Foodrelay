@@ -53,7 +53,7 @@
           <span id="activeBadge"></span>
         </h2>
         <p class="muted" style="margin-top:0;">
-          Leave time &amp; destination are <strong>optional</strong>. Set capacity <strong>1–3</strong> to test 1R–1S or 3R–1S batching!
+          Leave time &amp; destination are <strong>optional</strong>. Strict <strong>1R–1S peer-to-peer</strong> mode on <code>main</code>.
         </p>
         <form id="sourceForm">
           <div class="field-grid">
@@ -66,11 +66,9 @@
               <input id="sContact" placeholder="9000000004" required />
             </div>
             <div>
-              <label for="sCapacity">Capacity (1–3 orders)</label>
+              <label for="sCapacity">Capacity (1R–1S)</label>
               <select id="sCapacity">
-                <option value="1">1 order (1R–1S)</option>
-                <option value="2">2 orders (2R–1S)</option>
-                <option value="3" selected>3 orders (3R–1S batch)</option>
+                <option value="1" selected>1 order (1R–1S)</option>
               </select>
             </div>
             <div>
@@ -269,7 +267,7 @@
       if (formSeededFor !== currentStudent) {
         document.getElementById("sContact").value = data.me.contact_number || "";
         document.getElementById("sCanteen").value = src ? src.canteen : data.default_canteen;
-        document.getElementById("sCapacity").value = src ? String(src.capacity) : "3";
+        document.getElementById("sCapacity").value = src ? String(src.capacity) : "1";
         document.getElementById("sLeave").value = src && src.approx_leave_time_hhmm ? src.approx_leave_time_hhmm : "";
         const walk = document.getElementById("sWalk");
         if (walk.dataset.campusMapDraft !== window.location.search) {

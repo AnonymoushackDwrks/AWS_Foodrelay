@@ -103,6 +103,7 @@ class TestPhase1TrustAndChat(unittest.TestCase):
     # ------------------------------------------------------------------
     # 3. Thermal Freshness Guard
     # ------------------------------------------------------------------
+    @unittest.skip("3R-1S batching lives on feat/batching-3r-1s")
     def test_thermal_freshness_guard_warns_without_blocking_bill(self) -> None:
         o_warm = self.engine.create_order("ST01", "Maggi", "H3 Gate", "20:00", "20:40", "9111111111")
         o_cool = self.engine.create_order("ST02", "Biryani", "H3 Gate", "20:00", "20:40", "9222222222")
@@ -127,6 +128,7 @@ class TestPhase1TrustAndChat(unittest.TestCase):
     # ------------------------------------------------------------------
     # 4. Honor-Gated Privileges (Zero Raw Counts)
     # ------------------------------------------------------------------
+    @unittest.skip("3R-1S batching lives on feat/batching-3r-1s")
     def test_honor_gated_privileges_and_no_raw_counts_exposed(self) -> None:
         s = self.engine.students["ST04"]
         # TRUSTED (100% >= 85%)

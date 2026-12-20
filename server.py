@@ -41,17 +41,15 @@ def run_demo_scenario(engine: RelayEngine, lock: threading.Lock, name: str) -> d
             o1 = engine.create_order("ST01", "Pasta", "H3 Gate", "20:05", "20:25", "9000000001")
             o2 = engine.create_order("ST02", "Juice", "H3 Gate", "20:05", "20:25", "9000000002")
             o3 = engine.create_order("ST03", "Sandwich", "H3 Gate", "20:05", "20:25", "9000000003")
-            engine.set_source_status("ST04", True, "9000000004", approx_leave_time="20:00", destination="H3 Gate", walk_minutes=10, capacity=3)
+            engine.set_source_status("ST04", True, "9000000004", approx_leave_time="20:00", destination="H3 Gate", walk_minutes=10, capacity=1)
             engine.accept_order("ST04", o1.order_id)
-            engine.accept_order("ST04", o2.order_id)
-            engine.accept_order("ST04", o3.order_id)
-            return {"message": f"3R-1S batch {o1.batch_id} created: ST04 accepted {o1.order_id}, {o2.order_id}, {o3.order_id}."}
+            return {"message": f"1R-1S mode on main: ST04 accepted {o1.order_id} ({o2.order_id}, {o3.order_id} stay OPEN). Full 3R-1S batching is on feat/batching-3r-1s."}
 
     if name == "buffer_timeout":
         with lock:
             engine.reset()
             o1 = engine.create_order("ST01", "Dosa", "Library", "20:05", "20:30", "9000000001")
-            engine.set_source_status("ST04", True, "9000000004", approx_leave_time="20:00", destination="Library", capacity=3)
+            engine.set_source_status("ST04", True, "9000000004", approx_leave_time="20:00", destination="Library", capacity=1)
             engine.accept_order("ST04", o1.order_id)
             engine.advance_time(5)
             return {"message": f"5-min buffer expired: {o1.order_id} reopened and ST04 honor score dropped to {engine.students['ST04'].honor_score()}%."}

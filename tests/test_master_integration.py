@@ -100,7 +100,7 @@ class TestMasterIntegration(unittest.TestCase):
             self.assertNotIn("receiver_id", pulse_res["data"][0])
 
             # Adding an active source at Main Canteen clears the zero-source pulse
-            self._post_json(f"{base}/api/source/status", {"student_id": "ST04", "active": True, "contact_number": "94", "capacity": 3})
+            self._post_json(f"{base}/api/source/status", {"student_id": "ST04", "active": True, "contact_number": "94", "capacity": 1})
             status, pulse_res = self._get_json(f"{base}/api/demand-pulse")
             self.assertEqual(status, 200)
             self.assertEqual(pulse_res["data"], [])

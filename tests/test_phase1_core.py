@@ -203,13 +203,14 @@ class TestPhase1CoreDispatchAndCancel(unittest.TestCase):
     # ------------------------------------------------------------------
     def _setup_billed_order(self, delivering: bool = False):
         o = self.engine.create_order("ST01", "Biryani", "H3 Gate", "20:05", "20:30", "9111111111")
-        self.engine.set_source_status("ST04", True, "9444444444", destination="H3 Gate", capacity=3)
+        self.engine.set_source_status("ST04", True, "9444444444", destination="H3 Gate", capacity=1)
         self.engine.accept_order("ST04", o.order_id)
         self.engine.mark_billed("ST04", o.order_id, "20:20", bill_ref="BILL-101")
         if delivering:
             self.engine.mark_delivering("ST04", o.order_id)
         return o
 
+    @unittest.skip("3R-1S batching lives on feat/batching-3r-1s")
     def test_mutual_cancel_approve_from_billed_frees_batch_slot(self) -> None:
         o1 = self._setup_billed_order(delivering=False)
         o2 = self.engine.create_order("ST02", "Roll", "H3 Gate", "20:05", "20:30", "9222222222")

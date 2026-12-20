@@ -24,6 +24,7 @@ from server import create_server
 from store import ConcurrencyConflictError, InMemoryStore
 
 
+@unittest.skip("3R-1S batching lives on feat/batching-3r-1s")
 class TestM2BatchingAndStore(unittest.TestCase):
     def setUp(self) -> None:
         self.engine = RelayEngine(seed=99)

@@ -148,7 +148,7 @@ class TestAwsStoreAndLambda(unittest.TestCase):
 
         # Activate source, accept, bill, read OTP from receiver view, verify OTP
         lambda_handler.handle_event(
-            apigw_v2_event("POST", "/api/source/status", {"student_id": "ST04", "active": True, "contact_number": "94", "capacity": 3}),
+            apigw_v2_event("POST", "/api/source/status", {"student_id": "ST04", "active": True, "contact_number": "94", "capacity": 1}),
             store=self.store,
         )
         acc = lambda_handler.handle_event(
