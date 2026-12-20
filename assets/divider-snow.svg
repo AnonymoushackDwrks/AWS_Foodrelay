@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 44" width="1200" height="44" role="img" aria-label="Snowy lantern divider">
+  <defs>
+    <linearGradient id="goldLine" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#F5C451" stop-opacity="0"/>
+      <stop offset="20%" stop-color="#F5C451" stop-opacity="0.45"/>
+      <stop offset="50%" stop-color="#F5C451" stop-opacity="0.95"/>
+      <stop offset="80%" stop-color="#F5C451" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#F5C451" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="snowGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#BCCBDE" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#F8FAFC" stop-opacity="0.8"/>
+      <stop offset="100%" stop-color="#BCCBDE" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <line x1="60" y1="22" x2="540" y2="22" stroke="url(#goldLine)" stroke-width="1.6" stroke-dasharray="6 6"/>
+  <line x1="660" y1="22" x2="1140" y2="22" stroke="url(#goldLine)" stroke-width="1.6" stroke-dasharray="6 6"/>
+  <!-- Center festive star + holly dots -->
+  <g transform="translate(600, 22)">
+    <circle cx="-38" cy="0" r="3" fill="#D9414E"/>
+    <circle cx="38" cy="0" r="3" fill="#D9414E"/>
+    <path d="M-24 0 Q-16 -7 -10 0 Q-16 7 -24 0 Z" fill="#1F8A70" opacity="0.9"/>
+    <path d="M24 0 Q16 -7 10 0 Q16 7 24 0 Z" fill="#1F8A70" opacity="0.9"/>
+    <path d="M0 -11 L2.7 -3.2 L10.8 -3.2 L4.2 1.7 L6.7 9.5 L0 4.6 L-6.7 9.5 L-4.2 1.7 L-10.8 -3.2 L-2.7 -3.2 Z" fill="#F5C451"/>
+  </g>
+  <!-- Drifting snowflakes -->
+  <circle cx="220" cy="14" r="1.8" fill="url(#snowGrad)"/>
+  <circle cx="360" cy="30" r="1.4" fill="url(#snowGrad)"/>
+  <circle cx="470" cy="12" r="2.0" fill="url(#snowGrad)"/>
+  <circle cx="730" cy="31" r="1.9" fill="url(#snowGrad)"/>
+  <circle cx="845" cy="13" r="1.5" fill="url(#snowGrad)"/>
+  <circle cx="980" cy="29" r="2.0" fill="url(#snowGrad)"/>
+</svg>

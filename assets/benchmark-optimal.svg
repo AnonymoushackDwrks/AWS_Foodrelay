@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 330" width="920" height="330" role="img" aria-label="Benchmark chart: Greedy vs Optimal Global Matcher fulfilment">
+  <defs>
+    <linearGradient id="bgChart" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0B1526"/>
+      <stop offset="100%" stop-color="#14233C"/>
+    </linearGradient>
+    <linearGradient id="barGreedy" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#D9414E"/>
+      <stop offset="100%" stop-color="#B92F42"/>
+    </linearGradient>
+    <linearGradient id="barOptimal" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#F5C451"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="2" y="2" width="916" height="326" rx="20" fill="url(#bgChart)" stroke="#2B3F60" stroke-width="2"/>
+
+  <!-- Title -->
+  <text x="38" y="46" font-family="Segoe UI, Inter, sans-serif" font-size="20" font-weight="800" fill="#F8FAFC">
+    Global Matching Benchmark — Greedy vs. Optimal
+  </text>
+  <text x="38" y="69" font-family="Segoe UI, Inter, sans-serif" font-size="12.5" fill="#BCCBDE">
+    Measured live from python benchmark_optimal.py  ·  Order fulfilment rate (%)
+  </text>
+
+  <!-- Legend -->
+  <g transform="translate(650, 38)" font-family="Segoe UI, Inter, sans-serif" font-size="12" fill="#E2E8F0">
+    <rect x="0" y="0" width="14" height="14" rx="4" fill="url(#barGreedy)"/>
+    <text x="20" y="12">Greedy</text>
+    <rect x="92" y="0" width="14" height="14" rx="4" fill="url(#barOptimal)"/>
+    <text x="112" y="12">Optimal</text>
+  </g>
+
+  <!-- Vertical grid lines (x=230 is 0%, x=790 is 100% -> width=560) -->
+  <g stroke="#293C5C" stroke-width="1" stroke-dasharray="4 4">
+    <line x1="230" y1="100" x2="230" y2="270"/>
+    <line x1="370" y1="100" x2="370" y2="270"/>
+    <line x1="510" y1="100" x2="510" y2="270"/>
+    <line x1="650" y1="100" x2="650" y2="270"/>
+    <line x1="790" y1="100" x2="790" y2="270"/>
+  </g>
+  <g font-family="Segoe UI, Inter, sans-serif" font-size="11" fill="#8FA3BF" text-anchor="middle">
+    <text x="230" y="290">0%</text>
+    <text x="370" y="290">25%</text>
+    <text x="510" y="290">50%</text>
+    <text x="650" y="290">75%</text>
+    <text x="790" y="290">100%</text>
+  </g>
+
+  <!-- Scenario 1: H3/H4 Greedy Trap -->
+  <text x="38" y="133" font-family="Segoe UI, Inter, sans-serif" font-size="14" font-weight="700" fill="#F8FAFC">H3/H4 Greedy Trap</text>
+  <text x="38" y="152" font-family="Segoe UI, Inter, sans-serif" font-size="11.5" fill="#94A3B8">2 wishes · 2 carriers</text>
+
+  <rect x="230" y="112" width="280" height="22" rx="7" fill="url(#barGreedy)"/>
+  <text x="520" y="128" font-family="Segoe UI, Inter, sans-serif" font-size="12" font-weight="700" fill="#FDA4AF">50.0%  (1/2)</text>
+
+  <rect x="230" y="140" width="560" height="22" rx="7" fill="url(#barOptimal)"/>
+  <text x="802" y="156" font-family="Segoe UI, Inter, sans-serif" font-size="12" font-weight="700" fill="#FDE68A">100.0% (2/2)</text>
+
+  <rect x="230" y="168" width="166" height="20" rx="10" fill="#1F8A70" fill-opacity="0.28" stroke="#34D399" stroke-opacity="0.5"/>
+  <text x="313" y="182" text-anchor="middle" font-family="Segoe UI, Inter, sans-serif" font-size="10.5" font-weight="700" fill="#6EE7B7">+1 order rescued (+50.0%)</text>
+
+  <!-- Scenario 2: Campus Dinner Rush -->
+  <text x="38" y="223" font-family="Segoe UI, Inter, sans-serif" font-size="14" font-weight="700" fill="#F8FAFC">Campus Dinner Rush</text>
+  <text x="38" y="242" font-family="Segoe UI, Inter, sans-serif" font-size="11.5" fill="#94A3B8">6 wishes · 6 carriers</text>
+
+  <rect x="230" y="202" width="373.5" height="22" rx="7" fill="url(#barGreedy)"/>
+  <text x="614" y="218" font-family="Segoe UI, Inter, sans-serif" font-size="12" font-weight="700" fill="#FDA4AF">66.7%  (4/6)</text>
+
+  <rect x="230" y="230" width="560" height="22" rx="7" fill="url(#barOptimal)"/>
+  <text x="802" y="246" font-family="Segoe UI, Inter, sans-serif" font-size="12" font-weight="700" fill="#FDE68A">100.0% (6/6)</text>
+
+  <rect x="230" y="258" width="178" height="20" rx="10" fill="#1F8A70" fill-opacity="0.28" stroke="#34D399" stroke-opacity="0.5"/>
+  <text x="319" y="272" text-anchor="middle" font-family="Segoe UI, Inter, sans-serif" font-size="10.5" font-weight="700" fill="#6EE7B7">+2 orders rescued (+33.3%)</text>
+
+  <!-- Footer caption -->
+  <text x="882" y="312" text-anchor="end" font-family="Segoe UI, Inter, sans-serif" font-size="10.5" fill="#64748B">
+    SantaRelay · AWS_Foodrelay
+  </text>
+</svg>

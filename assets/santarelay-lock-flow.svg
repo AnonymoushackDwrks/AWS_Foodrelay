@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 220" width="1120" height="220" role="img" aria-label="Two-phase commit lock and blind OTP lifecycle">
+  <defs>
+    <linearGradient id="lbg" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0B1526"/>
+      <stop offset="50%" stop-color="#13233D"/>
+      <stop offset="100%" stop-color="#0B1526"/>
+    </linearGradient>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#F5C451"/>
+    </marker>
+  </defs>
+  <rect x="2" y="2" width="1116" height="216" rx="18" fill="url(#lbg)" stroke="#2B3F60" stroke-width="2"/>
+  <text x="560" y="36" text-anchor="middle" font-family="Segoe UI, Inter, sans-serif" font-size="16" font-weight="800" fill="#F8FAFC">
+    Two-Phase Anti-Prank Lock &amp; Blind OTP Lifecycle
+  </text>
+
+  <!-- Step boxes -->
+  <g font-family="Segoe UI, Inter, sans-serif">
+    <!-- 1 OPEN -->
+    <g transform="translate(34, 62)">
+      <rect width="174" height="96" rx="14" fill="#182844" stroke="#67E8F9" stroke-width="1.6"/>
+      <text x="87" y="26" text-anchor="middle" font-size="11" font-weight="700" fill="#67E8F9">STEP 1 · OPEN</text>
+      <text x="87" y="50" text-anchor="middle" font-size="13.5" font-weight="800" fill="#F8FAFC">Make a Wish</text>
+      <text x="87" y="69" text-anchor="middle" font-size="10.5" fill="#BCCBDE">Spot · Hostel · Window</text>
+      <text x="87" y="84" text-anchor="middle" font-size="10" fill="#94A3B8">Phone hidden</text>
+    </g>
+
+    <!-- 2 ACCEPTED -->
+    <g transform="translate(248, 62)">
+      <rect width="182" height="96" rx="14" fill="#182844" stroke="#F5C451" stroke-width="1.6"/>
+      <text x="91" y="26" text-anchor="middle" font-size="11" font-weight="700" fill="#F5C451">STEP 2 · SOFT HOLD</text>
+      <text x="91" y="50" text-anchor="middle" font-size="13.5" font-weight="800" fill="#F8FAFC">Accepted (5m)</text>
+      <text x="91" y="69" text-anchor="middle" font-size="10.5" fill="#BCCBDE">5-min anti-prank buffer</text>
+      <text x="91" y="84" text-anchor="middle" font-size="10" fill="#FDE68A">Silent timeout → reopen</text>
+    </g>
+
+    <!-- 3 BILLED -->
+    <g transform="translate(470, 62)">
+      <rect width="184" height="96" rx="14" fill="#2A1724" stroke="#D9414E" stroke-width="2"/>
+      <text x="92" y="26" text-anchor="middle" font-size="11" font-weight="700" fill="#FDA4AF">STEP 3 · COMMIT LOCK</text>
+      <text x="92" y="50" text-anchor="middle" font-size="13.5" font-weight="800" fill="#F8FAFC">Billed at Counter</text>
+      <text x="92" y="69" text-anchor="middle" font-size="10.5" fill="#E2E8F0">Solo cancel blocked</text>
+      <text x="92" y="84" text-anchor="middle" font-size="10" fill="#FDA4AF">Phone &amp; identity revealed</text>
+    </g>
+
+    <!-- 4 DELIVERING -->
+    <g transform="translate(694, 62)">
+      <rect width="178" height="96" rx="14" fill="#182844" stroke="#F5C451" stroke-width="1.6"/>
+      <text x="89" y="26" text-anchor="middle" font-size="11" font-weight="700" fill="#F5C451">STEP 4 · ON THE WAY</text>
+      <text x="89" y="50" text-anchor="middle" font-size="13.5" font-weight="800" fill="#F8FAFC">Delivering</text>
+      <text x="89" y="69" text-anchor="middle" font-size="10.5" fill="#BCCBDE">20-min warmth window</text>
+      <text x="89" y="84" text-anchor="middle" font-size="10" fill="#94A3B8">Live map &amp; chat</text>
+    </g>
+
+    <!-- 5 DELIVERED -->
+    <g transform="translate(912, 62)">
+      <rect width="174" height="96" rx="14" fill="#112A2A" stroke="#34D399" stroke-width="2"/>
+      <text x="87" y="26" text-anchor="middle" font-size="11" font-weight="700" fill="#6EE7B7">STEP 5 · VERIFIED</text>
+      <text x="87" y="50" text-anchor="middle" font-size="13.5" font-weight="800" fill="#F8FAFC">OTP Handoff</text>
+      <text x="87" y="69" text-anchor="middle" font-size="10.5" fill="#D1FAE5">Blind 4-digit OTP (R only)</text>
+      <text x="87" y="84" text-anchor="middle" font-size="10" fill="#6EE7B7">Reward + audit hash</text>
+    </g>
+  </g>
+
+  <!-- Arrows -->
+  <line x1="208" y1="110" x2="244" y2="110" stroke="#F5C451" stroke-width="2.2" marker-end="url(#arr)"/>
+  <line x1="430" y1="110" x2="466" y2="110" stroke="#F5C451" stroke-width="2.2" marker-end="url(#arr)"/>
+  <line x1="654" y1="110" x2="690" y2="110" stroke="#F5C451" stroke-width="2.2" marker-end="url(#arr)"/>
+  <line x1="872" y1="110" x2="908" y2="110" stroke="#F5C451" stroke-width="2.2" marker-end="url(#arr)"/>
+
+  <!-- Exception path note -->
+  <path d="M 562 158 L 562 184 L 783 184" fill="none" stroke="#D9414E" stroke-width="1.3" stroke-dasharray="4 4"/>
+  <text x="560" y="198" text-anchor="middle" font-family="Segoe UI, Inter, sans-serif" font-size="11" fill="#BCCBDE">
+    Post-billing edge cases use two-stage <tspan fill="#FDA4AF" font-weight="700">Mutual Cancel</tspan> (cancel-request / respond / revert) or <tspan fill="#FDE68A" font-weight="700">Manual Review</tspan> with audit trail.
+  </text>
+</svg>
