@@ -13,11 +13,85 @@ const tilesUrl = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const tilesAttribution = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://www.openstreetmap.org/fixthemap">Report a map issue</a>';
 const routingUrl = "https://routing.openstreetmap.de/routed-foot/route/v1/foot/";
 const routeSlot = "foodrelay-fossgis-foot";
+const EARTH_RADIUS_M = 6_371_000.0;
+const WALK_SPEED_MPS = 1.3;
+const COMPASS_LABELS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+export const HIGH_ACCURACY_GEO_OPTIONS = Object.freeze({
+  enableHighAccuracy: true,
+  maximumAge: 0,
+  timeout: 15000,
+});
 let leafletLoad;
 
 function hasCoordinates(lat, lng) {
   return Number.isFinite(lat) && Math.abs(lat) <= 90 &&
     Number.isFinite(lng) && Math.abs(lng) <= 180;
+}
+
+export function haversineMeters(lat1, lng1, lat2, lng2) {
+  if (!hasCoordinates(lat1, lng1) || !hasCoordinates(lat2, lng2)) {
+    throw new Error("Invalid coordinates for Haversine calculation.");
+  }
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const phi1 = toRad(lat1);
+  const phi2 = toRad(lat2);
+  const dPhi = toRad(lat2 - lat1);
+  const dLambda = toRad(lng2 - lng1);
+  const a = Math.min(
+    1,
+    Math.max(
+      0,
+      Math.sin(dPhi / 2) ** 2 + Math.cos(phi1) * Math.cos(phi2) * Math.sin(dLambda / 2) ** 2,
+    ),
+  );
+  return EARTH_RADIUS_M * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+export function bearingDegrees(lat1, lng1, lat2, lng2, { exact = true } = {}) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const phi1 = toRad(lat1);
+  const phi2 = toRad(lat2);
+  const dLambda = toRad(lng2 - lng1);
+  const x = Math.sin(dLambda) * Math.cos(phi2);
+  const y = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLambda);
+  const rawDeg = ((Math.atan2(x, y) * 180) / Math.PI + 360) % 360;
+  if (exact) return Math.round(rawDeg) % 360;
+  return (Math.round(rawDeg / 15) * 15) % 360;
+}
+
+export function compassLabel(deg) {
+  return COMPASS_LABELS[Math.floor((((deg % 360) + 360) % 360 + 22.5) / 45) % 8];
+}
+
+export function computeExactMapMetrics(from, to) {
+  const distanceM = Math.round(haversineMeters(from.lat, from.lng, to.lat, to.lng) * 10) / 10;
+  const bearingDeg = distanceM >= 1 ? bearingDegrees(from.lat, from.lng, to.lat, to.lng, { exact: true }) : null;
+  const walkSeconds = Math.round(distanceM / WALK_SPEED_MPS);
+  return {
+    distance_m: distanceM,
+    bearing_deg: bearingDeg,
+    bearing_label: bearingDeg !== null ? `${compassLabel(bearingDeg)} (${bearingDeg}°)` : null,
+    walk_seconds: walkSeconds,
+    walk_minutes: distanceM <= 40 ? 0 : Math.max(1, Math.ceil(walkSeconds / 60)),
+  };
+}
+
+export function acquireExactBrowserPosition(geo = globalThis.navigator?.geolocation) {
+  return new Promise((resolve, reject) => {
+    if (!geo?.getCurrentPosition) {
+      reject(new Error("Browser geolocation is unavailable."));
+      return;
+    }
+    geo.getCurrentPosition(
+      (pos) => resolve({
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude,
+        accuracy_m: pos.coords.accuracy,
+      }),
+      (err) => reject(err),
+      HIGH_ACCURACY_GEO_OPTIONS,
+    );
+  });
 }
 
 function waitForRouteSlot(ms, signal) {
@@ -277,7 +351,9 @@ function mountRoutePreview(container, points, destination, route) {
       const distance = result.distance >= 1000
         ? `${(result.distance / 1000).toFixed(1)} km`
         : `${Math.round(result.distance)} m`;
-      routes.textContent = `Walking estimate: ${result.minutes} min · ${distance}`;
+      const direct = computeExactMapMetrics(start, end);
+      const bearingInfo = direct.bearing_label ? ` · ${direct.bearing_label}` : "";
+      routes.textContent = `Walking estimate: ${result.minutes} min · ${distance} (Direct ${direct.distance_m} m${bearingInfo})`;
       currentRoute = result.geometry;
       draw(currentRoute);
       if (walk && !walk.value.trim() && walkRevision === revision) {

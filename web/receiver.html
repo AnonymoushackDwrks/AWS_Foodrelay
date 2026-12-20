@@ -9,6 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/styles.css" />
   <script type="module" src="/static/map.js"></script>
+  <script type="module" src="/static/gps_radar.js"></script>
 </head>
 <body class="has-bottom-nav">
   <header class="topbar">
@@ -44,10 +45,13 @@
     <div class="card card-frosted">
       <div class="profile-bar">
         <div>
-          <label style="margin-bottom:6px;">Playing as Student ID (no login — local test switcher)</label>
+          <label style="margin-bottom:6px;">Playing as Wisher (W1–W6 · local simulator switcher)</label>
           <div class="student-chips" id="studentChips"></div>
         </div>
-        <div id="myProfile"></div>
+        <div class="row" style="align-items:center;">
+          <button type="button" class="success sm" id="btnSimRandomOrders" title="Activate S1–S6 with different destinations & place random W1–W6 orders">🎲 Order Placed (Random)</button>
+          <div id="myProfile"></div>
+        </div>
       </div>
     </div>
 
@@ -116,6 +120,7 @@
             </div>
             <div>
               <label for="rLocation">Real Destination * (free text)</label>
+              <div class="quick-wish-chips" id="rDestChips" style="margin-bottom:6px;"></div>
               <input id="rLocation" placeholder="e.g. H3 Gate, Library..." required />
             </div>
             <div>
@@ -128,12 +133,16 @@
             </div>
             <div>
               <label for="rCanteen">Canteen / Pickup</label>
+              <div class="quick-wish-chips" id="rSpotChips" style="margin-bottom:6px;"></div>
               <input id="rCanteen" value="Main Canteen" placeholder="Main Canteen" />
             </div>
             <div>
               <label for="rContact">Contact Number *</label>
               <input id="rContact" placeholder="9000000001" required />
             </div>
+          </div>
+          <div class="row" style="margin-top:8px;">
+            <button type="button" class="sm" id="btnAsapTimes">⚡ Fill ASAP Window (+5m to +30m)</button>
           </div>
           <section class="campus-map" data-campus-map="rLocation" data-campus-pickup="rCanteen" aria-label="Campus map">
             <p class="muted" data-map-status role="status">Campus map unavailable. Enter a destination manually.</p>
@@ -195,6 +204,12 @@
         <p id="chatEmpty" class="muted">No messages yet.</p>
         <ol id="chatHistory" class="chat-history" aria-label="Order messages" aria-live="polite"></ol>
       </div>
+      <div class="quick-wish-chips" id="rChatStarters" style="padding:6px 12px 0;">
+        <button type="button" class="wish-chip" data-chat-starter="Thank you! Waiting at the drop point.">Waiting at drop</button>
+        <button type="button" class="wish-chip" data-chat-starter="Any update on the queue?">Queue update?</button>
+        <button type="button" class="wish-chip" data-chat-starter="Please message when you reach the gate.">Ping at gate</button>
+        <button type="button" class="wish-chip" data-chat-starter="My 4-digit OTP is ready for handoff!">OTP ready</button>
+      </div>
       <form id="chatForm" class="chat-form">
         <label for="chatInput">Message</label>
         <div class="chat-compose">
@@ -239,6 +254,7 @@
   <script src="/static/app.js"></script>
   <script>
     let currentStudent = getQueryStudent("ST01");
+    let lastServerNowHHMM = "19:50";
     let contactSeededFor = null;
     let pendingReceiverPoll = null;
     let prevOrderStatuses = new Map();
@@ -246,7 +262,7 @@
     const chat = createOrderChat("myOrdersList", () => currentStudent, poll);
     const preBillCancels = new Map();
 
-    // Quick wish item chips (guarded for non-browser test runners)
+    // Quick wish item, spot, drop-point, ASAP & chat starter chips (guarded for Node vm test runners)
     if (typeof document.querySelectorAll === "function") {
       document.querySelectorAll("[data-quick-food]").forEach((chip) => {
         chip.addEventListener("click", () => {
@@ -257,6 +273,65 @@
           }
         });
       });
+    }
+    if (typeof document.getElementById === "function") {
+      const rSpotChips = document.getElementById("rSpotChips");
+      const rCanteenInput = document.getElementById("rCanteen");
+      if (rSpotChips && rCanteenInput && typeof AMRITA_CAMPUS_SPOTS !== "undefined") {
+        rSpotChips.innerHTML = AMRITA_CAMPUS_SPOTS.map((spot) =>
+          `<button type="button" class="wish-chip" data-r-spot="${esc(spot)}">${esc(spot)}</button>`
+        ).join("");
+        rSpotChips.addEventListener?.("click", (ev) => {
+          const btn = ev.target?.closest?.("[data-r-spot]");
+          if (!btn) return;
+          rCanteenInput.value = btn.dataset.rSpot;
+          rCanteenInput.dispatchEvent?.(new Event("input", { bubbles: true }));
+        });
+      }
+      const rDestChips = document.getElementById("rDestChips");
+      const rLocInput = document.getElementById("rLocation");
+      if (rDestChips && rLocInput && typeof AMRITA_DROP_LOCATIONS !== "undefined") {
+        rDestChips.innerHTML = AMRITA_DROP_LOCATIONS.map((loc) =>
+          `<button type="button" class="wish-chip" data-r-dest="${esc(loc)}">📍 ${esc(loc)}</button>`
+        ).join("");
+        rDestChips.addEventListener?.("click", (ev) => {
+          const btn = ev.target?.closest?.("[data-r-dest]");
+          if (!btn) return;
+          rLocInput.value = btn.dataset.rDest;
+          rLocInput.dispatchEvent?.(new Event("input", { bubbles: true }));
+        });
+      }
+      const btnAsap = document.getElementById("btnAsapTimes");
+      if (btnAsap) {
+        btnAsap.addEventListener("click", () => {
+          if (typeof addMinutesHHMM !== "function") return;
+          const eEl = document.getElementById("rEarliest");
+          const lEl = document.getElementById("rLatest");
+          if (eEl) eEl.value = addMinutesHHMM(lastServerNowHHMM, 5);
+          if (lEl) lEl.value = addMinutesHHMM(lastServerNowHHMM, 30);
+        });
+      }
+      const rChatStarters = document.getElementById("rChatStarters");
+      const chatInputEl = document.getElementById("chatInput");
+      if (rChatStarters && chatInputEl) {
+        rChatStarters.addEventListener?.("click", (ev) => {
+          const btn = ev.target?.closest?.("[data-chat-starter]");
+          if (!btn) return;
+          chatInputEl.value = btn.dataset.chatStarter;
+          chatInputEl.dispatchEvent?.(new Event("input", { bubbles: true }));
+          chatInputEl.focus?.();
+        });
+      }
+      const btnRandom = document.getElementById("btnSimRandomOrders");
+      if (btnRandom) {
+        btnRandom.addEventListener("click", async () => {
+          try {
+            const res = await apiPost("/api/demo/scenario", { scenario: "order_placed_random" });
+            showToast(res.data?.message || "Random orders & Santas created!");
+            poll();
+          } catch (err) { showToast(err.message, true); }
+        });
+      }
     }
 
     function canCancelBeforeBilling(order) {
@@ -287,23 +362,34 @@
     }
 
     function notifyStatusTransitions(orders) {
-      if (typeof playSantaChime !== "function") return;
       for (const o of orders) {
         const prev = prevOrderStatuses.get(o.order_id);
         if (prev && prev !== o.status) {
-          if (o.status === "ACCEPTED" || o.status === "BILLED") playSantaChime("confirm");
-          else if (o.status === "DELIVERING") playSantaChime("near");
-          else if (o.status === "DELIVERED") playSantaChime("complete");
-          else if (["CANCEL_REQUESTED", "MANUAL_REVIEW"].includes(o.status)) playSantaChime("alert");
+          if (o.status === "ACCEPTED" || o.status === "BILLED") {
+            if (typeof playSantaChime === "function") playSantaChime("confirm");
+            if (typeof sendBrowserNotification === "function") sendBrowserNotification(`🎅 ${o.food} updated`, `${o.order_id} is now ${o.status}`, `sr-${o.order_id}`);
+          } else if (o.status === "DELIVERING") {
+            if (typeof playSantaChime === "function") playSantaChime("near");
+            if (typeof sendBrowserNotification === "function") sendBrowserNotification(`🛷 ${o.food} on the way!`, `Meet at ${o.location}${o.otp ? ` · OTP ${o.otp}` : ""}`, `sr-${o.order_id}`);
+          } else if (o.status === "DELIVERED") {
+            if (typeof playSantaChime === "function") playSantaChime("fanfare");
+            if (typeof launchSantaConfetti === "function") launchSantaConfetti();
+          } else if (["CANCEL_REQUESTED", "MANUAL_REVIEW"].includes(o.status)) {
+            if (typeof playSantaChime === "function") playSantaChime("alert");
+          }
         }
         prevOrderStatuses.set(o.order_id, o.status);
       }
     }
 
     function render(data) {
+      lastServerNowHHMM = data.now_hhmm || lastServerNowHHMM;
       document.getElementById("clockChip").textContent = data.now_hhmm;
 
-      document.getElementById("studentChips").innerHTML = data.students.map((s) =>
+      const chipStudents = typeof simulatorChipsForRole === "function"
+        ? simulatorChipsForRole(data.students, "receiver", currentStudent)
+        : data.students;
+      document.getElementById("studentChips").innerHTML = chipStudents.map((s) =>
         `<button type="button" class="student-chip ${s.student_id === currentStudent ? "active" : ""}" onclick="selectStudent('${esc(s.student_id)}')" title="${esc(s.student_id)}">${esc(studentDisplayLabel(s.student_id))} · ${esc(s.honor_score)}%</button>`
       ).join("");
 

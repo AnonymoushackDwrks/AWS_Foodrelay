@@ -78,10 +78,64 @@
       <div class="divider"></div>
       <div class="row">
         <span class="muted"><strong>1-Click Demo Scenarios:</strong></span>
+        <button class="success sm" id="btnRandomOrders" data-scenario="order_placed_random">🎲 Order Placed (Random)</button>
         <button class="primary sm" data-scenario="batch_3r_1s">3R–1S Batch Demo</button>
         <button class="warn sm" data-scenario="buffer_timeout">5-Min Buffer Timeout</button>
         <button class="sm" data-scenario="billing_lock">Billing Cancel Lock</button>
-        <button class="success sm" data-scenario="race_accept">Concurrent Double-Accept Race</button>
+        <button class="sm" data-scenario="race_accept">Concurrent Double-Accept Race</button>
+      </div>
+    </section>
+
+    <!-- Live Wisher (W1..W6) & Santa (S1..S6) Side-by-Side Working View -->
+    <section class="card" id="livePairCard">
+      <h2>
+        <span class="section-heading-group">
+          <span class="heading-icon cyan">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="9" height="18" rx="2"/><rect x="13" y="3" width="9" height="18" rx="2"/></svg>
+          </span>
+          Live Wisher (W1–W6) &amp; Santa (S1–S6) Side-by-Side
+        </span>
+        <div class="row">
+          <label for="simWisherSelect" style="margin:0; font-size:12px;">W:</label>
+          <select id="simWisherSelect" style="width:auto; min-height:32px; padding:3px 8px;">
+            <option value="ST01" selected>W1 (ST01)</option>
+            <option value="ST02">W2 (ST02)</option>
+            <option value="ST03">W3 (ST03)</option>
+            <option value="ST07">W4 (ST07)</option>
+            <option value="ST08">W5 (ST08)</option>
+            <option value="ST09">W6 (ST09)</option>
+          </select>
+          <label for="simSantaSelect" style="margin:0; font-size:12px;">S:</label>
+          <select id="simSantaSelect" style="width:auto; min-height:32px; padding:3px 8px;">
+            <option value="ST04" selected>S1 (ST04)</option>
+            <option value="ST05">S2 (ST05)</option>
+            <option value="ST06">S3 (ST06)</option>
+            <option value="ST10">S4 (ST10)</option>
+            <option value="ST11">S5 (ST11)</option>
+            <option value="ST12">S6 (ST12)</option>
+          </select>
+          <a class="badge" id="linkOpenWisher" href="/receiver?student=ST01" target="_blank" rel="noopener">Open W1 ↗</a>
+          <a class="badge badge-accepted" id="linkOpenSanta" href="/source?student=ST04" target="_blank" rel="noopener">Open S1 ↗</a>
+          <button type="button" class="primary sm" id="toggleSplitFramesBtn" aria-expanded="false">Show Interactive Live Panes</button>
+        </div>
+      </h2>
+      <div class="grid-2" id="livePairSummary">
+        <div class="item-card" id="liveWisherPane">
+          <div class="muted">Loading Wisher view…</div>
+        </div>
+        <div class="item-card" id="liveSantaPane">
+          <div class="muted">Loading Santa view…</div>
+        </div>
+      </div>
+      <div class="grid-2" id="liveSplitFrames" style="margin-top:12px;" hidden>
+        <div>
+          <div class="muted" style="margin-bottom:6px; font-weight:700;">Live Receiver / Wisher Pane</div>
+          <iframe id="frameWisher" title="Live Wisher Simulator" style="width:100%; height:520px; border:1px solid var(--border); border-radius:14px; background:var(--midnight-start);"></iframe>
+        </div>
+        <div>
+          <div class="muted" style="margin-bottom:6px; font-weight:700;">Live Source / Santa Pane</div>
+          <iframe id="frameSanta" title="Live Santa Simulator" style="width:100%; height:520px; border:1px solid var(--border); border-radius:14px; background:var(--midnight-start);"></iframe>
+        </div>
       </div>
     </section>
 
@@ -279,18 +333,24 @@
       if (kpiDel) kpiDel.textContent = String(data.orders.filter((o) => o.status === "DELIVERED").length);
       if (kpiEvt) kpiEvt.textContent = String(data.events.length);
 
-      document.getElementById("honorBoard").innerHTML = data.students.map((s) => `
+      document.getElementById("honorBoard").innerHTML = data.students.map((s) => {
+        const roleLabel = studentDisplayLabel(s.student_id);
+        const roleTag = roleLabel !== s.student_id
+          ? `<span class="badge ${roleLabel.startsWith("S") ? "tier-good" : "badge-open"}" style="font-size:10.5px;">${esc(roleLabel)}</span>`
+          : "";
+        return `
         <div class="honor-card">
           <div class="honor-card-head">
-            <span class="avatar-circle" aria-hidden="true">${esc(String(s.student_id || "?").slice(-2))}</span>
+            <span class="avatar-circle" aria-hidden="true">${esc(roleLabel.slice(0, 2))}</span>
             <div>
-              <div style="font-weight:700; color:var(--text);">${esc(s.student_id)}</div>
-              <div class="muted" style="font-size:11px;">${esc(studentDisplayLabel(s.student_id))}</div>
+              <div style="font-weight:700; color:var(--text);">${esc(roleLabel)} ${roleTag}</div>
+              <div class="muted" style="font-size:11px;">${esc(s.student_id)}</div>
             </div>
           </div>
           <div class="row">${profileChips(s)}</div>
         </div>
-      `).join("");
+      `;
+      }).join("");
 
       const reviews = data.orders.filter((o) => o.status === "MANUAL_REVIEW");
       const reviewCard = document.getElementById("reviewCard");
@@ -323,15 +383,15 @@
 
       document.getElementById("sourcesTable").innerHTML = data.sources.length
         ? `<table>
-            <thead><tr><th>ID</th><th>Student</th><th>Status</th><th>Cap</th><th>Batch</th><th>Leave/ETA</th><th>Dest</th></tr></thead>
+            <thead><tr><th>ID</th><th>Santa</th><th>Spot</th><th>Status</th><th>Cap</th><th>Leave/ETA</th><th>Dest</th></tr></thead>
             <tbody>
               ${data.sources.map((s) => `
                 <tr>
                   <td class="mono">${esc(s.source_id)}</td>
-                  <td><strong>${esc(s.student_id)}</strong></td>
+                  <td><strong>${esc(simulatorRoleBadge(s.student_id))}</strong></td>
+                  <td>${esc(s.canteen || "Main Canteen")}</td>
                   <td>${s.active ? `<span class="badge tier-good">ON</span>` : `<span class="badge tier-low">OFF</span>`}</td>
                   <td class="mono">${esc(s.slots_used)}/${esc(s.capacity)}</td>
-                  <td class="mono">${esc(s.batch_id || "—")}</td>
                   <td class="mono">${esc(s.approx_leave_time_hhmm || "—")}/${esc(s.estimated_eta_hhmm || "—")}</td>
                   <td>${esc(s.destination || "Any")}</td>
                 </tr>
@@ -342,38 +402,52 @@
 
       document.getElementById("batchesTable").innerHTML = data.batches.length
         ? `<table>
-            <thead><tr><th>Batch</th><th>Carrier</th><th>Drop</th><th>Orders</th></tr></thead>
+            <thead><tr><th>Batch</th><th>Santa</th><th>Drop</th><th>Orders</th></tr></thead>
             <tbody>
               ${data.batches.map((b) => `
                 <tr>
                   <td class="mono"><strong>${esc(b.batch_id)}</strong></td>
-                  <td>${esc(b.carrier_id)} (${esc(b.source_id)})</td>
+                  <td>${esc(simulatorRoleBadge(b.carrier_id))} (${esc(b.source_id)})</td>
                   <td>${esc(b.shared_location)}</td>
                   <td class="mono">${esc(b.order_ids.join(", "))}</td>
                 </tr>
               `).join("")}
             </tbody>
           </table>`
-        : `<p class="muted">No batches created yet. Try "3R–1S Batch Demo" above!</p>`;
+        : `<p class="muted">No batches created yet.</p>`;
 
+      const gpsByOrder = data.gps_by_order || {};
       document.getElementById("ordersTable").innerHTML = data.orders.length
         ? `<table>
-            <thead><tr><th>ID / Batch</th><th>R → S</th><th>Food / Dest</th><th>Status</th><th>Bill / ETA</th><th>OTP</th><th>Test</th></tr></thead>
+            <thead><tr><th>ID / Batch</th><th>W → S</th><th>Food / Dest</th><th>Status</th><th>GPS Radar</th><th>Bill / ETA</th><th>OTP</th><th>Test</th></tr></thead>
             <tbody>
-              ${data.orders.map((o) => `
+              ${data.orders.map((o) => {
+                const gps = gpsByOrder[o.order_id];
+                const gpsCell = gps
+                  ? (gps.distance_label
+                    ? `<span class="badge ${gps.stale ? "tier-mid" : "tier-good"}">📡 ${esc(gps.distance_label)}</span><br><span class="muted">${esc(gps.eta_label || "")}${gps.age_label ? ` · ${esc(gps.age_label)}` : ""}</span>`
+                    : gps.carrier_sharing
+                      ? `<span class="badge tier-good">📡 Santa GPS live</span>`
+                      : gps.receiver_pin_set
+                        ? `<span class="badge badge-open">📍 Drop pin set</span>`
+                        : "—")
+                  : "—";
+                return `
                 <tr>
                   <td class="mono">${esc(o.order_id)} ${batchBadge(o.batch_id)}</td>
-                  <td>${esc(o.receiver_id)} → <strong>${esc(o.carrier_id || "—")}</strong></td>
-                  <td>${esc(o.food)}<br><span class="muted">${esc(o.location)} (${esc(o.earliest_delivery_hhmm)}–${esc(o.latest_delivery_hhmm)})</span>${o.kitchen_delay_note ? `<br><span class="badge tier-mid">Kitchen delay → ${esc(o.kitchen_delayed_until_hhmm)}</span>` : ""}${renderThermalWarning(o)}</td>
+                  <td><strong>${esc(simulatorRoleBadge(o.receiver_id))}</strong> → <strong>${o.carrier_id ? esc(simulatorRoleBadge(o.carrier_id)) : "—"}</strong></td>
+                  <td>${esc(o.food)}<br><span class="muted">${esc(o.canteen)} → ${esc(o.location)} (${esc(o.earliest_delivery_hhmm)}–${esc(o.latest_delivery_hhmm)})</span>${o.kitchen_delay_note ? `<br><span class="badge tier-mid">Kitchen delay → ${esc(o.kitchen_delayed_until_hhmm)}</span>` : ""}${renderThermalWarning(o)}</td>
                   <td>${statusBadge(o.status)}</td>
+                  <td>${gpsCell}</td>
                   <td class="mono">${o.expected_bill_time_hhmm ? `B:${esc(o.expected_bill_time_hhmm)}` : "—"}<br>${o.expected_delivery_time_hhmm ? `D:${esc(o.expected_delivery_time_hhmm)}` : (o.buffer_deadline_hhmm && o.status === "ACCEPTED" ? `Buf:${esc(o.buffer_deadline_hhmm)}` : "—")}</td>
                   <td class="mono">${esc(o.otp || "—")}</td>
                   <td>${["OPEN","ACCEPTED","BILLED"].includes(o.status) ? `<button class="sm" data-delay="${esc(o.order_id)}">Delay</button>` : "—"}</td>
                 </tr>
-              `).join("")}
+              `;
+              }).join("")}
             </tbody>
           </table>`
-        : `<p class="muted">No orders yet.</p>`;
+        : `<p class="muted">No orders yet. Click <strong>🎲 Order Placed (Random)</strong> above to seed S1–S6 &amp; W1–W6 instantly!</p>`;
 
       document.querySelectorAll("[data-delay]").forEach((btn) => {
         btn.addEventListener("click", async () => {
@@ -394,7 +468,7 @@
               ${data.rewards_ledger.map((r) => `
                 <tr>
                   <td class="mono">${esc(r.event_id)}</td>
-                  <td><strong>${esc(r.student_id)}</strong></td>
+                  <td><strong>${esc(simulatorRoleBadge(r.student_id))}</strong></td>
                   <td class="mono" style="color:var(--candlelight);font-weight:700;">+${esc(r.points)}</td>
                   <td>${esc(r.reason)}</td>
                 </tr>
@@ -410,7 +484,7 @@
               ${data.events.map((ev) => `
                 <tr class="${ev.ok ? "event-ok" : "event-fail"}">
                   <td class="mono">${esc(ev.time_hhmm)}</td>
-                  <td><strong>${esc(ev.actor)}</strong></td>
+                  <td><strong>${esc(simulatorRoleBadge(ev.actor))}</strong></td>
                   <td class="mono">${ev.ok ? "" : "❌ "}${esc(ev.action)}</td>
                   <td>${esc(ev.message)}</td>
                 </tr>
@@ -419,6 +493,101 @@
           </table>`
         : `<p class="muted">No events yet.</p>`;
     }
+
+    const simWisherSelect = document.getElementById("simWisherSelect");
+    const simSantaSelect = document.getElementById("simSantaSelect");
+    const liveWisherPane = document.getElementById("liveWisherPane");
+    const liveSantaPane = document.getElementById("liveSantaPane");
+    const toggleSplitFramesBtn = document.getElementById("toggleSplitFramesBtn");
+    const liveSplitFrames = document.getElementById("liveSplitFrames");
+    const frameWisher = document.getElementById("frameWisher");
+    const frameSanta = document.getElementById("frameSanta");
+    const linkOpenWisher = document.getElementById("linkOpenWisher");
+    const linkOpenSanta = document.getElementById("linkOpenSanta");
+
+    function syncLivePairUrls() {
+      if (!simWisherSelect || !simSantaSelect) return;
+      const wid = simWisherSelect.value || "ST01";
+      const sid = simSantaSelect.value || "ST04";
+      const wLabel = studentDisplayLabel(wid);
+      const sLabel = studentDisplayLabel(sid);
+      if (linkOpenWisher) {
+        linkOpenWisher.href = `/receiver?student=${encodeURIComponent(wid)}`;
+        linkOpenWisher.textContent = `Open ${wLabel} ↗`;
+      }
+      if (linkOpenSanta) {
+        linkOpenSanta.href = `/source?student=${encodeURIComponent(sid)}`;
+        linkOpenSanta.textContent = `Open ${sLabel} ↗`;
+      }
+      if (liveSplitFrames && liveSplitFrames.hidden === false && frameWisher && frameSanta) {
+        const wSrc = `/receiver?student=${encodeURIComponent(wid)}`;
+        const sSrc = `/source?student=${encodeURIComponent(sid)}`;
+        if (frameWisher.getAttribute?.("src") !== wSrc) frameWisher.setAttribute?.("src", wSrc);
+        if (frameSanta.getAttribute?.("src") !== sSrc) frameSanta.setAttribute?.("src", sSrc);
+      }
+    }
+
+    function renderLivePairSummary(data) {
+      if (!liveWisherPane || !liveSantaPane || !data) return;
+      const wid = simWisherSelect?.value || "ST01";
+      const sid = simSantaSelect?.value || "ST04";
+      const wLabel = simulatorRoleBadge(wid);
+      const sLabel = simulatorRoleBadge(sid);
+      const students = data.students || [];
+      const wProfile = students.find((s) => s.student_id === wid);
+      const sProfile = students.find((s) => s.student_id === sid);
+      const orders = data.orders || [];
+      const wOrders = orders.filter((o) => o.receiver_id === wid);
+      const sActive = (data.sources || []).find((s) => s.student_id === sid && s.active);
+      const sMine = orders.filter((o) => o.carrier_id === sid);
+      const sOpen = orders.filter((o) => o.status === "OPEN" && o.receiver_id !== sid);
+      const gpsByOrder = data.gps_by_order || {};
+
+      liveWisherPane.innerHTML = `
+        <div class="item-head">
+          <strong>🎁 Wisher: ${esc(wLabel)}</strong>
+          <div class="row">${profileChips(wProfile)}</div>
+        </div>
+        ${wOrders.length ? wOrders.slice(0, 3).map((o) => {
+          const gps = gpsByOrder[o.order_id];
+          return `<div class="kv" style="margin-top:6px;">
+            <span><strong>${esc(o.order_id)}</strong> ${esc(o.food)} (${esc(o.canteen)} → ${esc(o.location)})</span>
+            ${statusBadge(o.status)}
+            ${o.carrier_id ? `<span>Santa: <strong>${esc(simulatorRoleBadge(o.carrier_id))}</strong></span>` : ""}
+            ${o.otp ? `<span>OTP: <strong class="mono">${esc(o.otp)}</strong></span>` : ""}
+            ${gps?.distance_label ? `<span class="badge tier-good">📡 ${esc(gps.distance_label)}</span>` : ""}
+          </div>`;
+        }).join("") : `<p class="muted" style="margin:6px 0 0;">No wishes yet for ${esc(wLabel)}. Click <strong>🎲 Order Placed (Random)</strong> or open ${esc(studentDisplayLabel(wid))}.</p>`}
+      `;
+
+      liveSantaPane.innerHTML = `
+        <div class="item-head">
+          <strong>🎅 Santa: ${esc(sLabel)}</strong>
+          <div class="row">${sActive ? `<span class="badge tier-good">ACTIVE · ${esc(sActive.canteen)} → ${esc(sActive.destination || "Any")}</span>` : `<span class="badge tier-low">OFFLINE</span>`} ${profileChips(sProfile)}</div>
+        </div>
+        ${sMine.length ? sMine.slice(0, 3).map((o) => {
+          const gps = gpsByOrder[o.order_id];
+          return `<div class="kv" style="margin-top:6px;">
+            <span><strong>${esc(o.order_id)}</strong> ${esc(o.food)} → ${esc(o.location)} (W: <strong>${esc(simulatorRoleBadge(o.receiver_id))}</strong>)</span>
+            ${statusBadge(o.status)}
+            ${gps?.distance_label ? `<span class="badge tier-good">📡 ${esc(gps.distance_label)}</span>` : ""}
+          </div>`;
+        }).join("") : `<p class="muted" style="margin:6px 0 0;">No accepted deliveries yet (${sOpen.length} open ${sOpen.length === 1 ? "wish" : "wishes"} on board).</p>`}
+      `;
+    }
+
+    let lastMonitorData = null;
+    simWisherSelect?.addEventListener("change", () => { syncLivePairUrls(); if (lastMonitorData) renderLivePairSummary(lastMonitorData); });
+    simSantaSelect?.addEventListener("change", () => { syncLivePairUrls(); if (lastMonitorData) renderLivePairSummary(lastMonitorData); });
+    toggleSplitFramesBtn?.addEventListener("click", () => {
+      if (!liveSplitFrames) return;
+      const opening = liveSplitFrames.hidden !== false;
+      liveSplitFrames.hidden = !opening;
+      toggleSplitFramesBtn.setAttribute?.("aria-expanded", opening ? "true" : "false");
+      toggleSplitFramesBtn.textContent = opening ? "Hide Interactive Live Panes" : "Show Interactive Live Panes";
+      syncLivePairUrls();
+    });
+    syncLivePairUrls();
 
     document.querySelectorAll("[data-adv]").forEach((btn) => {
       btn.addEventListener("click", async () => {
@@ -466,7 +635,11 @@
       pendingMonitorPoll = request;
       try {
         const data = await apiGet("/api/view/monitor", { signal: request.signal });
-        if (pendingMonitorPoll === request) render(data);
+        if (pendingMonitorPoll === request) {
+          lastMonitorData = data;
+          render(data);
+          renderLivePairSummary(data);
+        }
       } catch (err) {
         if (pendingMonitorPoll === request) showToast(err.message, true);
       } finally {
