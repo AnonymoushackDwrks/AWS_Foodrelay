@@ -414,10 +414,17 @@ function createMutualCancellation(containerId, getStudent, refresh) {
     dialog.showModal();
   }
 
-  document.getElementById(containerId).addEventListener("click", (event) => {
-    const button = event.target.closest("[data-cancellation-action]");
+  function onCancellationClick(event) {
+    const button = event.target?.closest?.("[data-cancellation-action]");
     if (button) open(button.dataset.cancellationOrder, button.dataset.cancellationAction);
-  });
+  }
+  document.getElementById(containerId).addEventListener("click", onCancellationClick);
+  const urgentOverlay = typeof document.getElementById === "function"
+    ? document.getElementById("cancelRequestOverlay")
+    : null;
+  if (urgentOverlay && typeof urgentOverlay.addEventListener === "function") {
+    urgentOverlay.addEventListener("click", onCancellationClick);
+  }
   document.getElementById("cancellationDismiss").addEventListener("click", close);
   dialog.addEventListener("cancel", (event) => {
     event.preventDefault();

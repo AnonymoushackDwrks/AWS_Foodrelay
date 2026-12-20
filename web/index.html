@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="en">
+
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -16,6 +17,7 @@
   <link rel="stylesheet" href="/static/real_app.css" />
   <script type="module" src="/static/gps_radar.js"></script>
 </head>
+
 <body>
   <div id="toast" class="toast sr-toast-float" role="status" aria-live="polite"></div>
 
@@ -31,16 +33,21 @@
 
   <!-- Full-Screen Blocking Modal: Expired Wish (Retry or Move to Profile History) -->
   <div id="expiredWishOverlay" role="alertdialog" aria-modal="true" aria-labelledby="expiredWishTitle" hidden
-       style="position:fixed; inset:0; z-index:9999; display:flex; align-items:center; justify-content:center; padding:20px; background:rgba(7,14,26,0.92); backdrop-filter:blur(8px);">
-    <div style="width:100%; max-width:420px; background:#101D33; border:1px solid rgba(217,65,78,0.55); border-radius:18px; padding:22px; box-shadow:0 24px 64px rgba(0,0,0,0.6); color:#F8FAFC; display:flex; flex-direction:column; gap:14px;">
+    style="position:fixed; inset:0; z-index:9999; display:flex; align-items:center; justify-content:center; padding:20px; background:rgba(7,14,26,0.92); backdrop-filter:blur(8px);">
+    <div
+      style="width:100%; max-width:420px; background:#101D33; border:1px solid rgba(217,65,78,0.55); border-radius:18px; padding:22px; box-shadow:0 24px 64px rgba(0,0,0,0.6); color:#F8FAFC; display:flex; flex-direction:column; gap:14px;">
       <div style="display:flex; align-items:center; gap:10px;">
         <span style="font-size:28px;" aria-hidden="true">⏱</span>
         <div>
-          <h2 id="expiredWishTitle" style="margin:0; font-size:18px; font-weight:800; color:#FCA5A5;">Wish Expired (5 min)</h2>
-          <div id="expiredWishSub" style="font-size:12.5px; color:#BCCBDE; margin-top:2px;">Removed from active wishes. Retry now or close to keep it in Profile History.</div>
+          <h2 id="expiredWishTitle" style="margin:0; font-size:18px; font-weight:800; color:#FCA5A5;">Wish Expired (5
+            min)</h2>
+          <div id="expiredWishSub" style="font-size:12.5px; color:#BCCBDE; margin-top:2px;">Removed from active wishes.
+            Retry now or close to keep it in Profile History.</div>
         </div>
       </div>
-      <div id="expiredWishDetails" style="background:#0B1526; border:1px solid #223452; border-radius:12px; padding:12px 14px; font-size:13px; line-height:1.5;"></div>
+      <div id="expiredWishDetails"
+        style="background:#0B1526; border:1px solid #223452; border-radius:12px; padding:12px 14px; font-size:13px; line-height:1.5;">
+      </div>
       <div style="display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap;">
         <button type="button" class="ghost" id="expiredCloseBtn">Close (Save to History)</button>
         <button type="button" class="danger" id="expiredRetryBtn">↻ Retry Now</button>
@@ -50,16 +57,24 @@
 
   <!-- Full-Screen Blocking Modal: Urgent Cancellation Request Pending -->
   <div id="cancelRequestOverlay" role="alertdialog" aria-modal="true" aria-labelledby="cancelRequestTitle" hidden
-       style="position:fixed; inset:0; z-index:10000; display:flex; align-items:center; justify-content:center; padding:20px; background:rgba(7,14,26,0.94); backdrop-filter:blur(8px);">
-    <div style="width:100%; max-width:440px; background:#101D33; border:1px solid rgba(245,196,81,0.55); border-radius:18px; padding:22px; box-shadow:0 24px 64px rgba(0,0,0,0.65); color:#F8FAFC; display:flex; flex-direction:column; gap:14px;">
+    style="position:fixed; inset:0; z-index:10000; display:flex; align-items:center; justify-content:center; padding:20px; background:rgba(7,14,26,0.94); backdrop-filter:blur(8px);">
+    <div
+      style="width:100%; max-width:440px; background:#101D33; border:1px solid rgba(245,196,81,0.55); border-radius:18px; padding:22px; box-shadow:0 24px 64px rgba(0,0,0,0.65); color:#F8FAFC; display:flex; flex-direction:column; gap:14px;">
       <div style="display:flex; align-items:center; gap:10px;">
         <span style="font-size:28px;" aria-hidden="true">⚠️</span>
         <div>
-          <h2 id="cancelRequestTitle" style="margin:0; font-size:18px; font-weight:800; color:#FCD34D;">Urgent: Cancellation Request</h2>
-          <div style="font-size:12.5px; color:#BCCBDE; margin-top:2px;">A cancellation request is pending. Resolve it now to continue.</div>
+          <h2 id="cancelRequestTitle" style="margin:0; font-size:18px; font-weight:800; color:#FCD34D;">Urgent:
+            Cancellation Request</h2>
+          <div style="font-size:12.5px; color:#BCCBDE; margin-top:2px;">A cancellation request is pending. Resolve it
+            now to continue.</div>
         </div>
       </div>
-      <div id="cancelRequestBody" style="background:#0B1526; border:1px solid #223452; border-radius:12px; padding:12px 14px; font-size:13px; line-height:1.5;"></div>
+      <div id="cancelRequestBody"
+        style="background:#0B1526; border:1px solid #223452; border-radius:12px; padding:12px 14px; font-size:13px; line-height:1.5;">
+      </div>
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
+        <button type="button" class="ghost sm" id="cancelOverlayMinimizeBtn">Minimize (View OTP &amp; Chat)</button>
+      </div>
     </div>
   </div>
 
@@ -93,14 +108,16 @@
           <rect x="344" y="68" width="13" height="16" rx="2" fill="#0F1B30"></rect>
           <rect x="318" y="96" width="13" height="16" rx="2" fill="#0F1B30"></rect>
           <rect x="344" y="96" width="13" height="16" rx="2" fill="#F5C451" opacity="0.35"></rect>
-          <path d="M 156 142 C 202 138, 224 128, 258 126" fill="none" stroke="#F5C451" stroke-width="1.8" stroke-linecap="round" opacity="0.85"></path>
+          <path d="M 156 142 C 202 138, 224 128, 258 126" fill="none" stroke="#F5C451" stroke-width="1.8"
+            stroke-linecap="round" opacity="0.85"></path>
           <g transform="translate(246, 98)">
             <ellipse cx="8" cy="33" rx="7" ry="2" fill="#0B1526" opacity="0.6"></ellipse>
             <line x1="6" y1="23" x2="3" y2="32" stroke="#BCCBDE" stroke-width="2" stroke-linecap="round"></line>
             <line x1="10" y1="23" x2="13" y2="32" stroke="#F8FAFC" stroke-width="2" stroke-linecap="round"></line>
             <path d="M 3 11 C 3 9, 13 9, 13 11 L 14 23 L 2 23 Z" fill="#223452"></path>
             <circle cx="8" cy="6" r="3.8" fill="#F8FAFC"></circle>
-            <path d="M 3.5 10 Q 8 13 12.5 10" fill="none" stroke="#D9414E" stroke-width="2.6" stroke-linecap="round"></path>
+            <path d="M 3.5 10 Q 8 13 12.5 10" fill="none" stroke="#D9414E" stroke-width="2.6" stroke-linecap="round">
+            </path>
             <path d="M 4.5 11 L -1 15.5" fill="none" stroke="#D9414E" stroke-width="2.2" stroke-linecap="round"></path>
             <rect x="13" y="17" width="6" height="8" rx="1.4" fill="#F5C451"></rect>
           </g>
@@ -112,9 +129,12 @@
           <rect x="0" y="140" width="440" height="36" fill="#182844"></rect>
           <rect x="0" y="140" width="440" height="4.5" fill="#F5C451" opacity="0.58"></rect>
           <g transform="translate(64, 104)">
-            <path class="steam-wisp" d="M 10 12 C 8 8, 12 5, 10 1" fill="none" stroke="#F8FAFC" stroke-width="1.5" stroke-linecap="round"></path>
-            <path class="steam-wisp" d="M 17 11 C 15 7, 19 4, 17 0" fill="none" stroke="#F5C451" stroke-width="1.5" stroke-linecap="round"></path>
-            <path d="M 24 19 C 30 19, 30 29, 24 29" fill="none" stroke="#BCCBDE" stroke-width="2.4" stroke-linecap="round"></path>
+            <path class="steam-wisp" d="M 10 12 C 8 8, 12 5, 10 1" fill="none" stroke="#F8FAFC" stroke-width="1.5"
+              stroke-linecap="round"></path>
+            <path class="steam-wisp" d="M 17 11 C 15 7, 19 4, 17 0" fill="none" stroke="#F5C451" stroke-width="1.5"
+              stroke-linecap="round"></path>
+            <path d="M 24 19 C 30 19, 30 29, 24 29" fill="none" stroke="#BCCBDE" stroke-width="2.4"
+              stroke-linecap="round"></path>
             <rect x="5" y="15" width="19" height="22" rx="3" fill="#BCCBDE" stroke="#F8FAFC" stroke-width="1"></rect>
             <ellipse cx="14.5" cy="15" rx="9.5" ry="2.2" fill="#223452"></ellipse>
           </g>
@@ -127,7 +147,15 @@
         <div class="sr-auth-window-toggle" style="display:flex; align-items:center; gap:6px;">
           <span class="sr-updated-pill" title="Last website update">Updated 21 Dec 04:04 IST</span>
           <button type="button" class="toggle-chip" data-snow-toggle aria-pressed="true" title="Toggle snow">
-            <svg class="chip-icon" viewBox="0 0 24 24" fill="none" stroke="#67E8F9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/><path d="m20 16-4-4 4-4"/><path d="m4 8 4 4-4 4"/><path d="m16 4-4 4-4-4"/><path d="m8 20 4-4 4 4"/></svg>
+            <svg class="chip-icon" viewBox="0 0 24 24" fill="none" stroke="#67E8F9" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="2" y1="12" x2="22" y2="12" />
+              <line x1="12" y1="2" x2="12" y2="22" />
+              <path d="m20 16-4-4 4-4" />
+              <path d="m4 8 4 4-4 4" />
+              <path d="m16 4-4 4-4-4" />
+              <path d="m8 20 4-4 4 4" />
+            </svg>
             <span data-toggle-label>Snow on</span>
           </button>
         </div>
@@ -136,7 +164,10 @@
       <div class="sr-auth-body">
         <div>
           <h1 class="hero-wordmark" style="font-size:28px;">
-            Santa<span class="brand-relay">Relay<svg viewBox="0 0 68 8" class="brand-relay-trail" aria-hidden="true"><path d="M 2 5 C 20 7, 44 2, 66 4" fill="none" stroke="#F5C451" stroke-width="2.4" stroke-linecap="round"></path></svg></span>
+            Santa<span class="brand-relay">Relay<svg viewBox="0 0 68 8" class="brand-relay-trail" aria-hidden="true">
+                <path d="M 2 5 C 20 7, 44 2, 66 4" fill="none" stroke="#F5C451" stroke-width="2.4"
+                  stroke-linecap="round"></path>
+              </svg></span>
           </h1>
           <p class="hero-tagline" style="font-size:13.5px; margin-top:6px;">
             Stay warm. Make a wish. Someone heading your way can help.
@@ -144,18 +175,22 @@
         </div>
 
         <div class="sr-auth-tabs" role="tablist" aria-label="Account mode">
-          <button type="button" class="sr-auth-tab active" data-auth-tab="login" role="tab" aria-selected="true">Sign In</button>
-          <button type="button" class="sr-auth-tab" data-auth-tab="register" role="tab" aria-selected="false">Create Account</button>
+          <button type="button" class="sr-auth-tab active" data-auth-tab="login" role="tab" aria-selected="true">Sign
+            In</button>
+          <button type="button" class="sr-auth-tab" data-auth-tab="register" role="tab" aria-selected="false">Create
+            Account</button>
         </div>
 
         <form id="authForm" style="display:flex; flex-direction:column; gap:10px;">
           <div>
             <label for="authUsername">Username</label>
-            <input id="authUsername" type="text" placeholder="Unique name (e.g. meera_k)" autocomplete="username" required />
+            <input id="authUsername" type="text" placeholder="Unique name (e.g. meera_k)" autocomplete="username"
+              required />
           </div>
           <div>
             <label for="authPassword">Password</label>
-            <input id="authPassword" type="password" placeholder="At least 4 characters" autocomplete="current-password" required />
+            <input id="authPassword" type="password" placeholder="At least 4 characters" autocomplete="current-password"
+              required />
           </div>
           <button type="submit" id="authSubmitBtn" class="danger btn-lg" style="margin-top:4px;">Sign In</button>
         </form>
@@ -182,7 +217,10 @@
     <header class="sr-topbar">
       <div style="display:flex; align-items:center; gap:7px;">
         <div class="brand-mark" style="font-size:15.5px; font-weight:800; letter-spacing:-0.02em;">
-          Santa<span class="brand-relay">Relay<svg viewBox="0 0 68 8" class="brand-relay-trail" aria-hidden="true"><path d="M 2 5 C 20 7, 44 2, 66 4" fill="none" stroke="#F5C451" stroke-width="2.2" stroke-linecap="round"></path></svg></span>
+          Santa<span class="brand-relay">Relay<svg viewBox="0 0 68 8" class="brand-relay-trail" aria-hidden="true">
+              <path d="M 2 5 C 20 7, 44 2, 66 4" fill="none" stroke="#F5C451" stroke-width="2.2" stroke-linecap="round">
+              </path>
+            </svg></span>
         </div>
         <span class="sr-live-clock" id="liveClockPill" title="Live current time">--:--</span>
       </div>
@@ -194,7 +232,8 @@
 
       <div class="row" style="gap:6px; justify-content:flex-end;">
         <span class="sr-updated-pill" title="Last website update">Updated 04:04</span>
-        <button type="button" class="toggle-chip" data-music-toggle aria-pressed="true" title="Mute or play Christmas music" style="min-height:30px; padding:3px 9px; font-size:11.5px;">
+        <button type="button" class="toggle-chip" data-music-toggle aria-pressed="true"
+          title="Mute or play Christmas music" style="min-height:30px; padding:3px 9px; font-size:11.5px;">
           <span data-toggle-label>🎵 Music on</span>
         </button>
         <button type="button" class="sr-avatar-btn" id="openProfileBtn" aria-label="Open profile">
@@ -209,7 +248,8 @@
       <div id="phoneNotifBanner" class="sr-notif-toggle-bar" hidden>
         <div style="font-size:12.5px; line-height:1.35;">
           <strong style="color:var(--frost-cyan);">🔔 Phone Notification Center</strong><br />
-          <span class="muted" id="phoneNotifBannerSub">Turn ON to get live alerts for wishes, OTP, and messages in your phone pull-down bar.</span>
+          <span class="muted" id="phoneNotifBannerSub">Turn ON to get live alerts for wishes, OTP, and messages in your
+            phone pull-down bar.</span>
         </div>
         <button type="button" class="sm primary" id="phoneNotifEnableBtn">Turn On Alerts</button>
       </div>
@@ -253,8 +293,10 @@
             <!-- Spot-Specific Valid Menu / Checklist Catalog -->
             <div>
               <div class="sr-section-head" style="margin-bottom:6px;">
-                <span class="muted" id="catalogSpotLabel" style="font-weight:600;">Showing items from Main Canteen</span>
-                <button type="button" class="ghost sm" id="toggleAllMenuBtn" style="min-height:28px; padding:2px 8px;">Show all spots</button>
+                <span class="muted" id="catalogSpotLabel" style="font-weight:600;">Showing items from Main
+                  Canteen</span>
+                <button type="button" class="ghost sm" id="toggleAllMenuBtn"
+                  style="min-height:28px; padding:2px 8px;">Show all spots</button>
               </div>
               <div class="sr-item-grid" id="catalogItems"></div>
             </div>
@@ -269,7 +311,8 @@
             <div class="sr-bag-panel" id="wishBagPanel">
               <div class="sr-bag-head">
                 <span id="wishBagCount">Wish Checklist · 0 items</span>
-                <button type="button" class="ghost sm" id="btnClearBag" style="min-height:24px; padding:2px 8px; font-size:11.5px;" hidden>Clear</button>
+                <button type="button" class="ghost sm" id="btnClearBag"
+                  style="min-height:24px; padding:2px 8px; font-size:11.5px;" hidden>Clear</button>
               </div>
               <div id="wishBagList" class="sr-bag-list">
                 <span class="muted">Tap items above to build a multi-item checklist!</span>
@@ -287,7 +330,8 @@
               <div>
                 <label style="margin-bottom:6px;">Delivery Timing</label>
                 <div class="sr-timing-toggle" role="tablist" aria-label="Delivery timing mode">
-                  <button type="button" class="sr-timing-btn active" data-timing-mode="asap">⚡ As Early As Possible</button>
+                  <button type="button" class="sr-timing-btn active" data-timing-mode="asap">⚡ As Early As
+                    Possible</button>
                   <button type="button" class="sr-timing-btn" data-timing-mode="interval">🕒 Choose Interval</button>
                 </div>
               </div>
@@ -323,7 +367,8 @@
               <h2 class="sr-section-title">🎅 Active Right Now</h2>
               <div class="row">
                 <span class="badge tier-good" id="activeSantasCount">0 active</span>
-                <button type="button" class="sr-collapse-btn" id="toggleActiveSantasBtn" aria-expanded="false">Show</button>
+                <button type="button" class="sr-collapse-btn" id="toggleActiveSantasBtn"
+                  aria-expanded="false">Show</button>
               </div>
             </div>
             <div id="activeSantasBody" hidden>
@@ -339,7 +384,8 @@
             <div class="sr-status-top">
               <div>
                 <h2 style="margin:0; font-size:17px; font-weight:800;" id="santaHeroHeadline">You're offline</h2>
-                <p class="muted" style="margin:3px 0 0;" id="santaHeroSub">Go active to accept wishes heading your way.</p>
+                <p class="muted" style="margin:3px 0 0;" id="santaHeroSub">Go active to accept wishes heading your way.
+                </p>
               </div>
               <div class="row">
                 <button type="button" class="sr-sched-pill-btn" data-open-schedule="santa">📅</button>
@@ -368,8 +414,10 @@
                 </button>
                 <input type="hidden" id="sLeave" />
               </div>
-              <button type="button" class="sr-free-out-chip" id="santaFreeNowBtn" style="min-height:42px;">⚡ Free &amp; Out Now</button>
-              <button type="button" class="success" id="santaSaveBtn" style="min-height:42px;">Save &amp; Go Active</button>
+              <button type="button" class="sr-free-out-chip" id="santaFreeNowBtn" style="min-height:42px;">⚡ Free &amp;
+                Out Now</button>
+              <button type="button" class="success" id="santaSaveBtn" style="min-height:42px;">Save &amp; Go
+                Active</button>
             </div>
           </section>
 
@@ -432,16 +480,28 @@
     <!-- Bottom Nav -->
     <nav class="sr-bottom-bar" aria-label="App navigation">
       <button type="button" class="sr-nav-btn active" data-nav-tab="home">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+          stroke-linejoin="round">
+          <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+          <polyline points="9 22 9 12 15 12 15 22" />
+        </svg>
         <span>Home</span>
         <span class="sr-nav-badge" id="homeNavBadge" hidden>0</span>
       </button>
       <button type="button" class="sr-nav-btn" data-nav-tab="past">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+          stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10" />
+          <polyline points="12 6 12 12 16 14" />
+        </svg>
         <span>Past Activity</span>
       </button>
       <button type="button" class="sr-nav-btn" data-nav-tab="profile">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+          stroke-linejoin="round">
+          <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+          <circle cx="12" cy="7" r="4" />
+        </svg>
         <span>Profile</span>
       </button>
     </nav>
@@ -496,9 +556,12 @@
     <div class="divider"></div>
     <div class="row" style="justify-content:space-between;">
       <div class="row">
-        <button type="button" class="toggle-chip" data-snow-toggle aria-pressed="true"><span data-toggle-label>Snow on</span></button>
-        <button type="button" class="toggle-chip" data-sound-toggle aria-pressed="true"><span data-toggle-label>Chimes on</span></button>
-        <button type="button" class="toggle-chip" data-music-toggle aria-pressed="true"><span data-toggle-label>🎵 Music on</span></button>
+        <button type="button" class="toggle-chip" data-snow-toggle aria-pressed="true"><span data-toggle-label>Snow
+            on</span></button>
+        <button type="button" class="toggle-chip" data-sound-toggle aria-pressed="true"><span data-toggle-label>Chimes
+            on</span></button>
+        <button type="button" class="toggle-chip" data-music-toggle aria-pressed="true"><span data-toggle-label>🎵 Music
+            on</span></button>
         <button type="button" class="sm" id="testNotifBtn">🔔 Test Alert</button>
         <a class="sm badge" href="/monitor" target="_blank" rel="noopener">📊 Monitor</a>
       </div>
@@ -577,7 +640,8 @@
       </div>
       <p class="muted" id="reasonDesc" style="margin:0 0 10px;"></p>
       <div class="sr-reason-chips" id="reasonChips"></div>
-      <textarea id="reasonInput" rows="2" placeholder="Tap a reason above or type your own…" required style="margin-bottom:10px;"></textarea>
+      <textarea id="reasonInput" rows="2" placeholder="Tap a reason above or type your own…" required
+        style="margin-bottom:10px;"></textarea>
       <div class="row" style="justify-content:flex-end;">
         <button type="button" id="reasonCancelBtn">Keep It</button>
         <button type="submit" class="danger" id="reasonConfirmBtn">Confirm</button>
@@ -641,7 +705,8 @@
       <span style="font-size:13px; font-weight:700;">Upcoming Scheduled</span>
       <span class="muted" id="schedCount">0</span>
     </div>
-    <div id="scheduledList" style="display:flex; flex-direction:column; gap:8px; max-height:190px; overflow-y:auto;"></div>
+    <div id="scheduledList" style="display:flex; flex-direction:column; gap:8px; max-height:190px; overflow-y:auto;">
+    </div>
   </dialog>
 
   <!-- Mutual Cancellation Dialog -->
@@ -674,8 +739,10 @@
     <div>
       <div class="sr-chat-starters" id="chatStarters" aria-label="Quick starting messages">
         <button type="button" class="sr-starter-chip" data-starter="Hi! I'm at the counter now.">At counter</button>
-        <button type="button" class="sr-starter-chip" data-starter="Queue is long, please wait 5 min.">Queue delay +5m</button>
-        <button type="button" class="sr-starter-chip" data-starter="Item unavailable — any alternative?">Out of stock?</button>
+        <button type="button" class="sr-starter-chip" data-starter="Queue is long, please wait 5 min.">Queue delay
+          +5m</button>
+        <button type="button" class="sr-starter-chip" data-starter="Item unavailable — any alternative?">Out of
+          stock?</button>
         <button type="button" class="sr-starter-chip" data-starter="On my way to your drop point!">On my way!</button>
         <button type="button" class="sr-starter-chip" data-starter="Meet me near the main gate?">Meet at gate?</button>
       </div>
@@ -848,7 +915,7 @@
           await Notification.requestPermission();
           syncAlertsButton();
         }
-      } catch {}
+      } catch { }
       const notifOk = typeof Notification !== "undefined" && Notification.permission === "granted";
       showBigEventPopup({
         icon: "🎄",
@@ -867,7 +934,7 @@
           await Notification.requestPermission();
           syncAlertsButton();
         }
-      } catch {}
+      } catch { }
       showBigEventPopup({
         icon: "🔔",
         title: "SantaRelay Phone Alert Test!",
@@ -930,7 +997,7 @@
             tag: "sr-enabled",
           });
         }
-      } catch {}
+      } catch { }
     }
     document.getElementById("enableAlertsBtn")?.addEventListener("click", requestPhoneNotifications);
     document.getElementById("phoneNotifEnableBtn")?.addEventListener("click", requestPhoneNotifications);
@@ -1010,6 +1077,17 @@
     const cancellation = createMutualCancellation("appShell", () => session?.student_id || "", () => pollAll());
     const chat = createOrderChat("appShell", () => session?.student_id || "", () => pollAll());
 
+    const urgentCancelOverlayEl = document.getElementById("cancelRequestOverlay");
+    urgentCancelOverlayEl?.addEventListener("click", (ev) => {
+      if (ev.target.closest("[data-cancellation-action='approve'], [data-cancellation-action='reject']")) {
+        urgentCancelOverlayEl.hidden = true;
+      }
+    });
+    document.getElementById("cancelOverlayMinimizeBtn")?.addEventListener("click", () => {
+      window.__srDismissedCancelKey = urgentCancelOverlayEl?.dataset.renderKey || "";
+      if (urgentCancelOverlayEl) urgentCancelOverlayEl.hidden = true;
+    });
+
     /* ---- Storage Helpers ---- */
     function readJson(key, fallback) {
       try {
@@ -1020,7 +1098,7 @@
       }
     }
     function writeJson(key, val) {
-      try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
+      try { localStorage.setItem(key, JSON.stringify(val)); } catch { }
     }
     function loadSession() {
       const parsed = readJson(SESSION_KEY, null);
@@ -1047,7 +1125,7 @@
       retryingOrderId = null;
       chat.reset();
       cancellation.reset();
-      try { localStorage.removeItem(SESSION_KEY); } catch {}
+      try { localStorage.removeItem(SESSION_KEY); } catch { }
     }
 
     function currentHHMM() {
@@ -1071,7 +1149,7 @@
       lastClockSyncMinute = nowStr;
       try {
         await apiPost("/api/clock/sync", { time: nowStr });
-      } catch {}
+      } catch { }
     }
     setInterval(updateLiveClockUI, 1000);
     updateLiveClockUI();
@@ -1414,19 +1492,25 @@
       renderCatalog();
     });
 
+    const checklistDrafts = new Map();
+
     function parseOrderChecklist(foodText) {
       return String(foodText || "").split(/\s*,\s*/).map((s) => s.trim()).filter(Boolean);
     }
     function renderInteractiveChecklist(orderId, foodText, editable = false, lockedAfterBill = false) {
       const parts = parseOrderChecklist(foodText);
       if (parts.length <= 1) return "";
+      if (!editable) checklistDrafts.delete(orderId);
+      const hasDraft = editable && checklistDrafts.has(orderId);
       const checkedMap = readJson(CHECKLIST_KEY, {});
-      const doneList = Array.isArray(checkedMap[orderId]) ? checkedMap[orderId] : [];
+      const doneList = hasDraft
+        ? checklistDrafts.get(orderId)
+        : (Array.isArray(checkedMap[orderId]) ? checkedMap[orderId] : []);
       const allChecked = parts.length > 0 && parts.every((_, idx) => doneList.includes(idx));
       const toolbar = editable
         ? `<div class="sr-order-checklist-toolbar">
             <button type="button" class="sm ghost" data-cl-select-all="${esc(orderId)}">${allChecked ? "Clear All" : "Select All"}</button>
-            <button type="button" class="sm primary" data-cl-update="${esc(orderId)}">Update Checklist</button>
+            <button type="button" class="sm primary${hasDraft ? " sr-cl-btn-dirty" : ""}" data-cl-update="${esc(orderId)}">Update Checklist</button>
           </div>`
         : lockedAfterBill
           ? `<div class="sr-order-checklist-lock-badge">🔒 Locked after billed (read-only)</div>`
@@ -1435,12 +1519,12 @@
         <div class="sr-order-checklist-wrap${lockedAfterBill ? " sr-order-checklist--locked" : ""}" data-checklist-wrap="${esc(orderId)}">
           <ul class="sr-order-checklist" data-checklist-order="${esc(orderId)}">
             ${parts.map((part, idx) => {
-              const isChecked = doneList.includes(idx);
-              return `<li><label class="${isChecked ? "checked" : ""}">
+        const isChecked = doneList.includes(idx);
+        return `<li><label class="${isChecked ? "checked" : ""}">
                 <input type="checkbox" data-cl-order="${esc(orderId)}" data-cl-idx="${idx}" ${isChecked ? "checked" : ""} ${editable ? "" : "disabled"} />
                 <span>${esc(part)}</span>
               </label></li>`;
-            }).join("")}
+      }).join("")}
           </ul>
           ${toolbar}
         </div>
@@ -1889,6 +1973,12 @@
     }
 
     function wireChecklistBoxes(container) {
+      const saveDraft = (oid) => {
+        const boxes = Array.from(container.querySelectorAll(`[data-cl-order="${oid}"]`));
+        const checkedIndices = boxes.filter((b) => b.checked).map((b) => Number(b.dataset.clIdx));
+        checklistDrafts.set(oid, checkedIndices);
+      };
+
       const syncSelectAllLabel = (oid) => {
         const boxes = Array.from(container.querySelectorAll(`[data-cl-order="${oid}"]`));
         const selectAllBtn = container.querySelector(`[data-cl-select-all="${oid}"]`);
@@ -1902,6 +1992,7 @@
         cb.addEventListener("change", () => {
           const oid = cb.dataset.clOrder;
           cb.closest("label")?.classList.toggle("checked", cb.checked);
+          saveDraft(oid);
           syncSelectAllLabel(oid);
           const updateBtn = container.querySelector(`[data-cl-update="${oid}"]`);
           if (updateBtn) updateBtn.classList.add("sr-cl-btn-dirty");
@@ -1918,6 +2009,7 @@
             cb.checked = nextChecked;
             cb.closest("label")?.classList.toggle("checked", nextChecked);
           });
+          saveDraft(oid);
           syncSelectAllLabel(oid);
           const updateBtn = container.querySelector(`[data-cl-update="${oid}"]`);
           if (updateBtn) updateBtn.classList.add("sr-cl-btn-dirty");
@@ -1932,6 +2024,7 @@
           const map = readJson(CHECKLIST_KEY, {});
           map[oid] = checkedIndices;
           writeJson(CHECKLIST_KEY, map);
+          checklistDrafts.delete(oid);
           btn.classList.remove("sr-cl-btn-dirty");
           showToast(`Checklist updated (${checkedIndices.length}/${boxes.length} items).`);
         });
@@ -2332,7 +2425,7 @@
     function markExpiredDismissed(orderId) {
       const s = getDismissedExpiredIds();
       s.add(orderId);
-      try { localStorage.setItem("sr_dismissed_expired", JSON.stringify([...s].slice(-100))); } catch {}
+      try { localStorage.setItem("sr_dismissed_expired", JSON.stringify([...s].slice(-100))); } catch { }
     }
     function showExpiredWishBlockingModal(o) {
       if (!o || !o.order_id || getDismissedExpiredIds().has(o.order_id)) return;
@@ -2689,18 +2782,26 @@
         wireSantaActions(dBox);
       }
 
-      // Full-screen blocking modal for urgent pending cancellation requests
+      // Urgent cancellation overlay (dismissible so OTP/chat/handoff never deadlock)
       const pendingCancels = activeAll.filter((o) => o.status === "CANCEL_REQUESTED");
       const cancelOverlay = document.getElementById("cancelRequestOverlay");
       const cancelBody = document.getElementById("cancelRequestBody");
       if (pendingCancels.length > 0) {
         const co = pendingCancels[0];
-        cancelBody.innerHTML = `
-          <div style="margin-bottom:8px;"><strong>${esc(co.food)}</strong> · <span class="muted">${esc(co.canteen)} → ${esc(co.location)}</span></div>
-          ${cancellation.render(co.order_id)}
-        `;
-        cancelOverlay.hidden = false;
+        const cancelKey = `${co.order_id}:${co.cancel_requested_at ?? ""}:${co.cancel_requested_by ?? ""}:${co.cancel_reason ?? ""}`;
+        if (cancelOverlay.dataset.renderKey !== cancelKey) {
+          cancelOverlay.dataset.renderKey = cancelKey;
+          cancelBody.innerHTML = `
+            <div style="margin-bottom:8px;"><strong>${esc(co.food)}</strong> · <span class="muted">${esc(co.canteen)} → ${esc(co.location)}</span></div>
+            ${cancellation.render(co.order_id)}
+          `;
+        }
+        const isDismissed = window.__srDismissedCancelKey === cancelKey;
+        const dialogOpen = Boolean(document.getElementById("cancellationDialog")?.open);
+        cancelOverlay.hidden = isDismissed || dialogOpen;
       } else {
+        delete cancelOverlay.dataset.renderKey;
+        window.__srDismissedCancelKey = "";
         cancelOverlay.hidden = true;
       }
 
@@ -2760,4 +2861,5 @@
     showAuthOrApp();
   </script>
 </body>
+
 </html>

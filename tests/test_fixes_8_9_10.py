@@ -216,6 +216,17 @@ class TestUiWiringForFixes(unittest.TestCase):
         self.assertIn("window.prompt(`Why are you cancelling", receiver_html)
         self.assertIn("window.prompt(`Why are you withdrawing", source_html)
 
+    def test_urgent_cancel_overlay_click_and_minimize_wiring(self):
+        root = Path(__file__).resolve().parent.parent
+        app_js = (root / "web" / "app.js").read_text(encoding="utf-8")
+        index_html = (root / "web" / "index.html").read_text(encoding="utf-8")
+
+        self.assertIn('document.getElementById("cancelRequestOverlay")', app_js)
+        self.assertIn("onCancellationClick", app_js)
+        self.assertIn('id="cancelOverlayMinimizeBtn"', index_html)
+        self.assertIn("__srDismissedCancelKey", index_html)
+        self.assertIn("checklistDrafts", index_html)
+
 
 if __name__ == "__main__":
     unittest.main()
