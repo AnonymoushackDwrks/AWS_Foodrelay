@@ -1217,3 +1217,33 @@ aside#orderChat .chat-history {
 aside#orderChat .chat-form {
   padding: 8px 10px 10px !important;
 }
+
+/* v7 Hotfix: Fix CSS Grid column overflow clipping Close & Send buttons inside chat drawer */
+aside#orderChat.chat-drawer:not([hidden]) {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  grid-template-rows: auto minmax(0, 1fr) auto !important;
+  overflow: hidden !important;
+}
+aside#orderChat > *,
+aside#orderChat .chat-drawer-header,
+aside#orderChat .chat-content,
+aside#orderChat .chat-history,
+aside#orderChat .sr-chat-starters,
+aside#orderChat .chat-form,
+aside#orderChat .chat-compose {
+  min-width: 0 !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+}
+aside#orderChat .chat-message {
+  max-width: 85% !important;
+  word-break: break-word !important;
+}
+aside#orderChat .chat-compose textarea {
+  flex: 1 1 0% !important;
+  min-width: 0 !important;
+}
+aside#orderChat .chat-compose button {
+  flex-shrink: 0 !important;
+}
