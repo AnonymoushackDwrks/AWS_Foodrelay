@@ -278,23 +278,43 @@
     if (!isMusicEnabled()) return;
     const ctx = getAudioContext();
     if (!ctx) return;
+    if (ctx.state === "suspended") {
+      ctx.resume?.().then(() => {
+        if (isMusicEnabled() && !musicTimer) scheduleNextXmasNote();
+      }).catch(() => {});
+      return;
+    }
     const [freq, beats] = XMAS_MELODY[musicStep % XMAS_MELODY.length];
     musicStep = (musicStep + 1) % XMAS_MELODY.length;
-    const beatMs = 310;
-    const durSec = Math.max(0.14, (beats * beatMs) / 1000 * 0.88);
+    const beatMs = 290;
+    const durSec = Math.max(0.16, (beats * beatMs) / 1000 * 0.9);
     try {
       const now = ctx.currentTime;
+      // Lead melody (crisp, loud & clear on phone speakers)
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
-      osc.type = "sine";
+      osc.type = "triangle";
       osc.frequency.setValueAtTime(freq, now);
       g.gain.setValueAtTime(0.0001, now);
-      g.gain.exponentialRampToValueAtTime(0.026, now + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.14, now + 0.02);
       g.gain.exponentialRampToValueAtTime(0.0001, now + durSec);
       osc.connect(g);
       g.connect(ctx.destination);
       osc.start(now);
-      osc.stop(now + durSec + 0.02);
+      osc.stop(now + durSec + 0.03);
+
+      // Warm lower octave shimmer for rich clarity
+      const sub = ctx.createOscillator();
+      const sg = ctx.createGain();
+      sub.type = "sine";
+      sub.frequency.setValueAtTime(freq * 0.5, now);
+      sg.gain.setValueAtTime(0.0001, now);
+      sg.gain.exponentialRampToValueAtTime(0.055, now + 0.025);
+      sg.gain.exponentialRampToValueAtTime(0.0001, now + durSec);
+      sub.connect(sg);
+      sg.connect(ctx.destination);
+      sub.start(now);
+      sub.stop(now + durSec + 0.03);
     } catch {}
     musicTimer = setTimeout(scheduleNextXmasNote, beats * beatMs);
   }
@@ -547,15 +567,25 @@
     applySoundState(isSoundEnabled());
     applyMusicState(isMusicEnabled());
 
-    // Arm background Christmas music cleanly on first user tap (browser autoplay policy)
+    // Arm background Christmas music cleanly on first user tap (mobile & desktop unlock)
     if (!musicArmed && typeof document.addEventListener === "function") {
       musicArmed = true;
       const unlockMusic = () => {
-        if (isMusicEnabled()) startChristmasMusic();
+        const ctx = getAudioContext();
+        const launch = () => { if (isMusicEnabled()) startChristmasMusic(); };
+        if (ctx && ctx.state === "suspended") {
+          ctx.resume?.().then(launch).catch(() => {});
+        } else {
+          launch();
+        }
         document.removeEventListener("pointerdown", unlockMusic);
+        document.removeEventListener("touchstart", unlockMusic);
+        document.removeEventListener("click", unlockMusic);
         document.removeEventListener("keydown", unlockMusic);
       };
       document.addEventListener("pointerdown", unlockMusic, { passive: true });
+      document.addEventListener("touchstart", unlockMusic, { passive: true });
+      document.addEventListener("click", unlockMusic, { passive: true });
       document.addEventListener("keydown", unlockMusic, { passive: true });
     }
 
