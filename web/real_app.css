@@ -1189,3 +1189,31 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+
+/* v6 Upgrades: Compact Non-Fullscreen Chat Window Across Mobile & Desktop */
+aside#orderChat.chat-drawer {
+  inset: auto 12px 76px auto !important;
+  width: min(360px, calc(100vw - 24px)) !important;
+  height: min(380px, 52dvh) !important;
+  max-height: calc(100dvh - 94px) !important;
+  border-radius: 20px !important;
+  z-index: 36 !important;
+}
+@media (max-width: 720px) {
+  aside#orderChat.chat-drawer {
+    inset: auto 12px 76px 12px !important;
+    margin: 0 auto !important;
+    width: min(360px, calc(100vw - 24px)) !important;
+    height: min(350px, 48dvh) !important;
+    max-height: calc(100dvh - 94px) !important;
+  }
+}
+aside#orderChat .chat-drawer-header {
+  padding: 10px 12px !important;
+}
+aside#orderChat .chat-history {
+  padding: 10px 12px !important;
+}
+aside#orderChat .chat-form {
+  padding: 8px 10px 10px !important;
+}
