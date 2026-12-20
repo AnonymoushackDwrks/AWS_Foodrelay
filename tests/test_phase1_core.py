@@ -91,7 +91,7 @@ class TestPhase1CoreDispatchAndCancel(unittest.TestCase):
         with self.assertRaises(RelayError):
             self.engine.respond_to_offer("ST05", order.order_id, accept=True)
 
-        # Offered source accepts -> ACCEPTED, contacts revealed, OTP only for R
+        # Offered source accepts -> ACCEPTED, identity/contacts stay masked until BILLED, OTP only for R
         self.engine.respond_to_offer("ST04", order.order_id, accept=True)
         self.assertEqual(order.status, STATE_ACCEPTED)
         self.assertEqual(order.carrier_id, "ST04")
@@ -100,10 +100,21 @@ class TestPhase1CoreDispatchAndCancel(unittest.TestCase):
 
         r_view = self.engine.get_receiver_view("ST01")
         s_view = self.engine.get_source_view("ST04")
-        self.assertEqual(r_view["my_orders"][0]["carrier_contact"], "9444444444")
-        self.assertEqual(s_view["my_carrier_orders"][0]["receiver_contact"], "9111111111")
+        self.assertTrue(r_view["my_orders"][0]["identity_masked"])
+        self.assertTrue(s_view["my_carrier_orders"][0]["identity_masked"])
+        self.assertIsNone(r_view["my_orders"][0]["carrier_contact"])
+        self.assertIsNone(s_view["my_carrier_orders"][0]["receiver_contact"])
         self.assertRegex(r_view["my_orders"][0]["otp"], r"^\d{4}$")
         self.assertIsNone(s_view["my_carrier_orders"][0]["otp"])
+
+        # Once BILLED -> identity/contacts revealed for urgent contact
+        self.engine.mark_billed("ST04", order.order_id, "20:20", bill_ref="B-1")
+        r_view = self.engine.get_receiver_view("ST01")
+        s_view = self.engine.get_source_view("ST04")
+        self.assertFalse(r_view["my_orders"][0]["identity_masked"])
+        self.assertFalse(s_view["my_carrier_orders"][0]["identity_masked"])
+        self.assertEqual(r_view["my_orders"][0]["carrier_contact"], "9444444444")
+        self.assertEqual(s_view["my_carrier_orders"][0]["receiver_contact"], "9111111111")
 
     def test_offer_decline_excludes_source_and_redispatches_next_best(self) -> None:
         order, s1, s2 = self._setup_order_and_two_sources()

@@ -54,7 +54,7 @@ class TestRelayM1(unittest.TestCase):
         s_view = self.engine.get_source_view("ST04")
         self.assertIsNone(s_view["open_orders"][0]["receiver_contact"])
 
-        # S4 accepts -> contacts revealed, private OTP visible only to R, 5-min buffer starts
+        # S4 accepts -> identity & contacts remain masked until BILLED, OTP visible only to R, 5-min buffer starts
         self.engine.accept_order("ST04", order.order_id)
         self.assertEqual(order.status, STATE_ACCEPTED)
         self.assertEqual(order.buffer_deadline, 19 * 60 + 55)
@@ -64,17 +64,25 @@ class TestRelayM1(unittest.TestCase):
         otp = r_view["my_orders"][0]["otp"]
         self.assertRegex(otp, r"^\d{4}$")
         self.assertIsNone(s_view["my_carrier_orders"][0]["otp"])
-        self.assertEqual(r_view["my_orders"][0]["carrier_contact"], "9444444444")
-        self.assertEqual(s_view["my_carrier_orders"][0]["receiver_contact"], "9111111111")
+        self.assertTrue(r_view["my_orders"][0]["identity_masked"])
+        self.assertTrue(s_view["my_carrier_orders"][0]["identity_masked"])
+        self.assertIsNone(r_view["my_orders"][0]["carrier_contact"])
+        self.assertIsNone(s_view["my_carrier_orders"][0]["receiver_contact"])
 
         # Option 1: S4 is currently eating, sets expected_bill_time = 20:10 (satisfies 5-min buffer!)
         self.engine.set_expected_bill_time("ST04", order.order_id, "20:10")
         self.engine.advance_time(10)  # now 20:00 (> 19:55 buffer)
         self.assertEqual(order.status, STATE_ACCEPTED)  # NOT timed out!
 
-        # Option 2: S4 marks billed + expected_delivery_time = 20:20
+        # Option 2: S4 marks billed + expected_delivery_time = 20:20 -> identity & contacts revealed
         self.engine.mark_billed("ST04", order.order_id, "20:20", bill_ref="C-109")
         self.assertEqual(order.status, STATE_BILLED)
+        r_view = self.engine.get_receiver_view("ST01")
+        s_view = self.engine.get_source_view("ST04")
+        self.assertFalse(r_view["my_orders"][0]["identity_masked"])
+        self.assertFalse(s_view["my_carrier_orders"][0]["identity_masked"])
+        self.assertEqual(r_view["my_orders"][0]["carrier_contact"], "9444444444")
+        self.assertEqual(s_view["my_carrier_orders"][0]["receiver_contact"], "9111111111")
 
         # After billing: NEITHER R nor S can cancel/withdraw!
         with self.assertRaises(RelayError):

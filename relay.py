@@ -58,6 +58,14 @@ ACTIVE_ORDER_STATES = {
     STATE_MANUAL_REVIEW,
 }
 SLOT_HOLDING_STATES = {STATE_ACCEPTED, STATE_BILLED, STATE_DELIVERING, STATE_CANCEL_REQUESTED}
+IDENTITY_REVEALED_STATES = {
+    STATE_BILLED,
+    STATE_DELIVERING,
+    STATE_DELIVERED,
+    STATE_CANCEL_REQUESTED,
+    STATE_CANCELLED_MUTUAL,
+    STATE_MANUAL_REVIEW,
+}
 TERMINAL_ORDER_STATES = {STATE_DELIVERED, STATE_CANCELLED, STATE_CANCELLED_MUTUAL, STATE_EXPIRED}
 
 
@@ -2281,16 +2289,17 @@ class RelayEngine:
     def _serialize_order_for_role(self, order: Order, viewer_id: str) -> dict[str, Any]:
         is_r = order.receiver_id == viewer_id
         is_s = order.carrier_id == viewer_id
-        accepted_or_later = order.status in ACTIVE_ORDER_STATES | {STATE_DELIVERED}
+        billed_or_later = order.status in IDENTITY_REVEALED_STATES
         s_contact = self.students[order.carrier_id].contact_number if order.carrier_id else None
         return {
             **order.to_dict(
-                include_r_contact=is_r or (is_s and accepted_or_later),
-                include_s_contact=is_s or (is_r and accepted_or_later),
+                include_r_contact=is_r or (is_s and billed_or_later),
+                include_s_contact=is_s or (is_r and billed_or_later),
                 s_contact=s_contact,
                 include_otp=is_r and order.status in ACTIVE_ORDER_STATES,
                 include_messages=is_r or is_s,
             ),
+            "identity_masked": not billed_or_later,
             "receiver_profile": self.students[order.receiver_id].public_profile(),
             "carrier_profile": (
                 self.students[order.carrier_id].public_profile() if order.carrier_id else None
@@ -2305,6 +2314,7 @@ class RelayEngine:
             open_orders = [
                 {
                     **o.to_dict(include_r_contact=False, include_s_contact=False, include_otp=False),
+                    "identity_masked": True,
                     "receiver_profile": self.students[o.receiver_id].public_profile(),
                     "time_tier": 1,
                     "time_label": "Turn ON active to rank & accept",
@@ -2319,6 +2329,7 @@ class RelayEngine:
         offered_orders = [
             {
                 **o.to_dict(include_r_contact=False, include_s_contact=False, include_otp=False),
+                "identity_masked": True,
                 "receiver_profile": self.students[o.receiver_id].public_profile(),
             }
             for o in reversed(list(self.orders.values()))
