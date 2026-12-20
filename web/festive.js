@@ -135,7 +135,18 @@
 
   function playSantaChime(kind = "confirm") {
     try {
-      if (kind === "offer") {
+      if (kind === "tap") {
+        // Subtle soft tactile UI tap
+        playNotes([
+          { freq: 520, delay: 0, dur: 0.045, gain: 0.032, type: "sine" },
+        ]);
+      } else if (kind === "tick") {
+        // Bright checklist / catalog pop
+        playNotes([
+          { freq: 660, delay: 0, dur: 0.055, gain: 0.04, type: "triangle" },
+          { freq: 880, delay: 0.04, dur: 0.08, gain: 0.04, type: "sine" },
+        ]);
+      } else if (kind === "offer") {
         // Crisp double-pulse dispatch alert
         playNotes([
           { freq: 659.25, delay: 0, dur: 0.14, gain: 0.08, type: "triangle" },
@@ -148,11 +159,15 @@
           { freq: 659.25, delay: 0.1, dur: 0.16, gain: 0.08 },
           { freq: 1046.5, delay: 0.2, dur: 0.34, gain: 0.1 },
         ]);
-      } else if (kind === "complete") {
-        // Celebratory two-note handoff complete chime
+      } else if (kind === "fanfare" || kind === "complete") {
+        // Celebratory festive Santa completion music (ascending arpeggio + warm chord)
         playNotes([
-          { freq: 783.99, delay: 0, dur: 0.18, gain: 0.09 },
-          { freq: 1046.5, delay: 0.15, dur: 0.36, gain: 0.1 },
+          { freq: 523.25, delay: 0, dur: 0.14, gain: 0.075, type: "triangle" },
+          { freq: 659.25, delay: 0.1, dur: 0.14, gain: 0.08, type: "triangle" },
+          { freq: 783.99, delay: 0.2, dur: 0.16, gain: 0.085, type: "sine" },
+          { freq: 1046.5, delay: 0.3, dur: 0.42, gain: 0.1, type: "sine" },
+          { freq: 659.25, delay: 0.32, dur: 0.36, gain: 0.05, type: "triangle" },
+          { freq: 783.99, delay: 0.32, dur: 0.36, gain: 0.05, type: "triangle" },
         ]);
       } else if (kind === "alert") {
         // Subtle low warning tone
@@ -167,6 +182,42 @@
           { freq: 783.99, delay: 0.08, dur: 0.22, gain: 0.07 },
         ]);
       }
+    } catch {}
+  }
+
+  function launchSantaConfetti() {
+    if (typeof document === "undefined" || !document.body) return;
+    if (global.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+    let host = document.getElementById("santaConfettiHost");
+    if (!host) {
+      host = document.createElement("div");
+      host.id = "santaConfettiHost";
+      host.setAttribute("aria-hidden", "true");
+      host.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:80;overflow:hidden;";
+      document.body.appendChild(host);
+    }
+    const colors = ["#F5C451", "#21A068", "#67E8F9", "#D9414E", "#F8FAFC"];
+    for (let i = 0; i < 28; i += 1) {
+      const p = document.createElement("span");
+      const left = (10 + Math.random() * 80).toFixed(1);
+      const drift = ((Math.random() - 0.5) * 140).toFixed(0);
+      const rot = (Math.random() * 540 - 270).toFixed(0);
+      const delay = (Math.random() * 0.25).toFixed(2);
+      const dur = (1.1 + Math.random() * 0.7).toFixed(2);
+      p.style.cssText = `position:absolute;top:-12px;left:${left}%;width:8px;height:8px;border-radius:${i % 2 === 0 ? "50%" : "2px"};background:${colors[i % colors.length]};opacity:0.95;transition:transform ${dur}s cubic-bezier(.2,.7,.3,1) ${delay}s,opacity ${dur}s ease-out ${delay}s;`;
+      host.appendChild(p);
+      requestAnimationFrame(() => {
+        p.style.transform = `translate3d(${drift}px, 85vh, 0) rotate(${rot}deg)`;
+        p.style.opacity = "0";
+      });
+      setTimeout(() => p.remove(), 2200);
+    }
+  }
+
+  function sendBrowserNotification(title, body) {
+    try {
+      if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+      new Notification(title, { body, tag: "santarelay-event" });
     } catch {}
   }
 
@@ -404,6 +455,21 @@
     });
     applySnowState(isSnowEnabled());
     applySoundState(isSoundEnabled());
+
+    // Global tactile button sound feedback (non-intrusive, respects mute toggle)
+    if (!document.__santaClickSoundWired && typeof document.addEventListener === "function") {
+      document.__santaClickSoundWired = true;
+      document.addEventListener("click", (ev) => {
+        const btn = ev.target?.closest?.("button, [role='button'], [role='tab']");
+        if (!btn || btn.disabled) return;
+        if (btn.hasAttribute?.("data-sound-toggle")) return;
+        if (btn.hasAttribute?.("data-add-item") || btn.hasAttribute?.("data-qty-inc") || btn.hasAttribute?.("data-qty-dec")) {
+          playSantaChime("tick");
+        } else if (!btn.hasAttribute?.("data-verify-otp") && !btn.hasAttribute?.("data-delivering")) {
+          playSantaChime("tap");
+        }
+      });
+    }
   }
 
   if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
@@ -421,6 +487,8 @@
   global.santaSnowToggle = toggleSnow;
   global.santaSoundToggle = toggleSound;
   global.playSantaChime = playSantaChime;
+  global.launchSantaConfetti = launchSantaConfetti;
+  global.sendBrowserNotification = sendBrowserNotification;
   global.santaFoodIcon = santaFoodIcon;
   global.santaRouteGraphic = santaRouteGraphic;
   global.santaOtpTiles = santaOtpTiles;

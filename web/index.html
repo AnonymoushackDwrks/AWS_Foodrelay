@@ -18,6 +18,16 @@
 <body>
   <div id="toast" class="toast sr-toast-float" role="status" aria-live="polite"></div>
 
+  <!-- Big-Change Event Popup Banner (Shown on BOTH Wisher & Santa Screens!) -->
+  <div id="eventPopupBanner" class="sr-event-popup" role="alert" hidden>
+    <div class="sr-event-popup-icon" id="eventPopupIcon" aria-hidden="true">🔔</div>
+    <div class="sr-event-popup-body">
+      <div class="sr-event-popup-title" id="eventPopupTitle">Update</div>
+      <div class="sr-event-popup-sub" id="eventPopupSub"></div>
+    </div>
+    <button type="button" class="sm ghost" id="eventPopupClose" aria-label="Dismiss notification">✕</button>
+  </div>
+
   <!-- =====================================================================
        SCREEN 1: LOGIN / CREATE ACCOUNT / GUEST
        ===================================================================== -->
@@ -156,16 +166,7 @@
 
         <!-- WISH MODE -->
         <div id="wishModeView" style="display:flex; flex-direction:column; gap:14px;">
-          <!-- 1. TOP: Active Santas -->
-          <section class="sr-section-card" aria-label="Active Santas right now">
-            <div class="sr-section-head">
-              <h2 class="sr-section-title">🎅 Active Right Now</h2>
-              <span class="badge tier-good" id="activeSantasCount">0 active</span>
-            </div>
-            <div id="activeSantasList" class="sr-helper-list"></div>
-          </section>
-
-          <!-- 2. TOP: My Active Wishes -->
+          <!-- 1. TOP: My Active Wishes -->
           <section class="sr-section-card" aria-label="My active wishes">
             <div class="sr-section-head">
               <h2 class="sr-section-title">✨ Active Wishes</h2>
@@ -174,11 +175,14 @@
             <div id="myActiveWishesList"></div>
           </section>
 
-          <!-- 3. BELOW: Make a Wish (Amrita Spots + Multi-Item Checklist!) -->
+          <!-- 2. Make a Wish (Amrita Spots + Multi-Item Checklist!) -->
           <section class="sr-section-card" id="makeWishCard" aria-label="Make a wish">
             <div class="sr-section-head">
               <h2 class="sr-section-title">🎁 Make a Wish</h2>
-              <button type="button" class="sr-sched-pill-btn" data-open-schedule="wish">📅 Schedule</button>
+              <div class="row">
+                <button type="button" class="sr-sched-pill-btn" id="enableAlertsBtn" hidden>🔔 Alerts</button>
+                <button type="button" class="sr-sched-pill-btn" data-open-schedule="wish">📅 Schedule</button>
+              </div>
             </div>
 
             <div id="missingProfilePrompt" class="sr-inline-warn" hidden>
@@ -257,6 +261,20 @@
 
               <button type="submit" class="primary btn-lg" id="postWishBtn">Post Wish Checklist</button>
             </form>
+          </section>
+
+          <!-- 3. BELOW ORDER: Active Right Now (Total Count + Minimizable + Scroll Max 3) -->
+          <section class="sr-section-card" aria-label="Active Santas right now">
+            <div class="sr-section-head">
+              <h2 class="sr-section-title">🎅 Active Right Now</h2>
+              <div class="row">
+                <span class="badge tier-good" id="activeSantasCount">0 active</span>
+                <button type="button" class="sr-collapse-btn" id="toggleActiveSantasBtn" aria-expanded="false">Show</button>
+              </div>
+            </div>
+            <div id="activeSantasBody" hidden>
+              <div id="activeSantasList" class="sr-helper-list compact-scroll"></div>
+            </div>
           </section>
         </div>
 
@@ -744,6 +762,103 @@
     let seenOfferKeys = new Set();
     let prevWishStatuses = new Map();
 
+    let activeSantasExpanded = false;
+    let prevSantaDeliveryStatuses = new Map();
+    let prevOpenWishCount = null;
+    let popupTimer = null;
+
+    /* =====================================================================
+       POINT 6: BIG-CHANGE EVENT POPUPS + NATIVE NOTIFICATIONS
+       ===================================================================== */
+    function showBigEventPopup({ icon = "🔔", title, subtitle = "", tone = "gold", chime = "confirm", confetti = false }) {
+      const box = document.getElementById("eventPopupBanner");
+      document.getElementById("eventPopupIcon").textContent = icon;
+      document.getElementById("eventPopupTitle").textContent = title;
+      document.getElementById("eventPopupSub").textContent = subtitle;
+      box.className = `sr-event-popup ${tone}`;
+      box.hidden = false;
+      clearTimeout(popupTimer);
+      popupTimer = setTimeout(() => { box.hidden = true; }, 5200);
+      if (chime && typeof playSantaChime === "function") playSantaChime(chime);
+      if (confetti && typeof launchSantaConfetti === "function") launchSantaConfetti();
+      if (typeof sendBrowserNotification === "function") sendBrowserNotification(title, subtitle);
+    }
+    document.getElementById("eventPopupClose").addEventListener("click", () => {
+      document.getElementById("eventPopupBanner").hidden = true;
+    });
+
+    function syncAlertsButton() {
+      const btn = document.getElementById("enableAlertsBtn");
+      if (!btn) return;
+      btn.hidden = typeof Notification === "undefined" || Notification.permission !== "default";
+    }
+    document.getElementById("enableAlertsBtn")?.addEventListener("click", async () => {
+      try {
+        await Notification.requestPermission();
+        syncAlertsButton();
+        if (Notification.permission === "granted") showToast("Push alerts enabled!");
+      } catch {}
+    });
+    syncAlertsButton();
+
+    /* =====================================================================
+       POINT 2: MINIMIZE / EXPAND ACTIVE RIGHT NOW (BELOW ORDER)
+       ===================================================================== */
+    document.getElementById("toggleActiveSantasBtn").addEventListener("click", () => {
+      activeSantasExpanded = !activeSantasExpanded;
+      document.getElementById("activeSantasBody").hidden = !activeSantasExpanded;
+      const btn = document.getElementById("toggleActiveSantasBtn");
+      btn.textContent = activeSantasExpanded ? "Hide" : "Show";
+      btn.setAttribute("aria-expanded", activeSantasExpanded ? "true" : "false");
+    });
+
+    /* =====================================================================
+       POINT 7: GUIDED NEXT-INPUT HIGHLIGHT ANIMATION
+       ===================================================================== */
+    function setupGuidedForm(formSelector, orderedIds) {
+      const root = document.querySelector(formSelector);
+      if (!root) return;
+      function updateHighlights() {
+        let highlightedNext = false;
+        for (const id of orderedIds) {
+          const el = document.getElementById(id);
+          if (!el || el.type === "hidden" || el.offsetParent === null) continue;
+          const filled = Boolean(String(el.value || "").trim());
+          el.classList.toggle("sr-field-done", filled);
+          if (!filled && !highlightedNext) {
+            el.classList.add("sr-next-highlight");
+            highlightedNext = true;
+          } else {
+            el.classList.remove("sr-next-highlight");
+          }
+        }
+      }
+      orderedIds.forEach((id, idx) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.addEventListener("input", updateHighlights);
+        el.addEventListener("change", updateHighlights);
+        el.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" && el.tagName === "INPUT") {
+            const nextId = orderedIds.slice(idx + 1).find((nid) => {
+              const nel = document.getElementById(nid);
+              return nel && nel.offsetParent !== null && !String(nel.value || "").trim();
+            });
+            if (nextId) {
+              e.preventDefault();
+              document.getElementById(nextId)?.focus();
+            }
+          }
+        });
+      });
+      updateHighlights();
+    }
+    setupGuidedForm("#authForm", ["authUsername", "authPassword"]);
+    setupGuidedForm("#profileForm", ["profDisplayName", "profPhone", "profAddress"]);
+    setupGuidedForm("#wishForm", ["wShop", "wCustomItem", "wLocation"]);
+    setupGuidedForm("#santaModeView", ["sPickup", "sHeading"]);
+    setupGuidedForm("#scheduleForm", ["schedDate", "schedItems", "schedDest"]);
+
     const cancellation = createMutualCancellation("appShell", () => session?.student_id || "", () => pollAll());
     const chat = createOrderChat("appShell", () => session?.student_id || "", () => pollAll());
 
@@ -778,6 +893,8 @@
       lastReceiverData = null;
       seenOfferKeys.clear();
       prevWishStatuses.clear();
+      prevSantaDeliveryStatuses.clear();
+      prevOpenWishCount = null;
       chat.reset();
       cancellation.reset();
       try { localStorage.removeItem(SESSION_KEY); } catch {}
@@ -1633,8 +1750,13 @@
         btn.addEventListener("click", async () => {
           try {
             await apiPost("/api/orders/accept", { student_id: session.student_id, order_id: btn.dataset.acceptWish });
-            showToast("Wish accepted! Check My Active Delivery below.");
-            if (typeof playSantaChime === "function") playSantaChime("confirm");
+            showBigEventPopup({
+              icon: "🎒",
+              title: "Wish accepted!",
+              subtitle: "Head to the pickup spot and mark bought once ordered.",
+              tone: "pine",
+              chime: "confirm",
+            });
             pollAll();
           } catch (err) { showToast(err.message, true); }
         });
@@ -1730,8 +1852,14 @@
           const otp = container.querySelector(`[data-otp-input="${oid}"]`).value;
           try {
             await apiPost("/api/orders/verify-otp", { student_id: session.student_id, order_id: oid, otp });
-            showToast("Handoff complete! +10 pts earned.");
-            if (typeof playSantaChime === "function") playSantaChime("complete");
+            showBigEventPopup({
+              icon: "🎉",
+              title: "Delivery completed! +10 pts",
+              subtitle: "Your Santa status turned OFF automatically until your next trip.",
+              tone: "pine",
+              chime: "fanfare",
+              confetti: true,
+            });
             pollAll();
           } catch (err) { showToast(err.message, true); }
         });
@@ -1961,20 +2089,88 @@
       const activeDeliveries = lastSourceData.my_carrier_orders.filter((o) => ACTIVE_STATUSES.has(o.status));
       const activeAll = [...activeWishes, ...activeDeliveries];
 
-      if (typeof playSantaChime === "function") {
-        for (const o of activeWishes) {
-          const prev = prevWishStatuses.get(o.order_id);
-          if (prev && prev !== o.status) {
-            if (o.status === "ACCEPTED" || o.status === "BILLED") playSantaChime("confirm");
-            else if (o.status === "DELIVERING") playSantaChime("near");
+      // Big-change popups + sound + confetti on BOTH Wisher & Santa screens!
+      for (const o of lastReceiverData.my_orders) {
+        const prev = prevWishStatuses.get(o.order_id);
+        if (prev && prev !== o.status) {
+          const santaName = o.carrier_display_name || o.carrier_id || "A Santa";
+          if (o.status === "ACCEPTED") {
+            showBigEventPopup({
+              icon: "🎅",
+              title: `${santaName} accepted your wish!`,
+              subtitle: `${o.food} · ${o.canteen} → ${o.location}`,
+              tone: "pine",
+              chime: "confirm",
+            });
+          } else if (o.status === "BILLED") {
+            showBigEventPopup({
+              icon: "🧾",
+              title: `${santaName} bought your wish!`,
+              subtitle: o.expected_delivery_time_hhmm ? `ETA ${o.expected_delivery_time_hhmm}` : "Preparing for handoff",
+              tone: "gold",
+              chime: "confirm",
+            });
+          } else if (o.status === "DELIVERING") {
+            showBigEventPopup({
+              icon: "🛷",
+              title: `${santaName} is on the way!`,
+              subtitle: `Have your 4-digit code ready at ${o.location}`,
+              tone: "cyan",
+              chime: "near",
+            });
+          } else if (o.status === "DELIVERED") {
+            showBigEventPopup({
+              icon: "🎉",
+              title: "Wish fulfilled! Enjoy!",
+              subtitle: `${o.food} delivered — rate ${santaName} in Past Activity.`,
+              tone: "pine",
+              chime: "fanfare",
+              confetti: true,
+            });
+          } else if (o.status === "EXPIRED") {
+            showBigEventPopup({
+              icon: "⏱",
+              title: "Wish expired after 5 min",
+              subtitle: "Retry anytime in 1 tap from Past Activity.",
+              tone: "crimson",
+              chime: "alert",
+            });
+          } else if (o.status === "CANCEL_REQUESTED") {
+            showBigEventPopup({
+              icon: "⚠️",
+              title: "Cancellation requested",
+              subtitle: `${santaName} requested to cancel ${o.food}.`,
+              tone: "crimson",
+              chime: "alert",
+            });
           }
-          prevWishStatuses.set(o.order_id, o.status);
         }
-        for (const o of lastReceiverData.my_orders) {
-          const prev = prevWishStatuses.get(o.order_id);
-          if (prev && prev !== "DELIVERED" && o.status === "DELIVERED") playSantaChime("complete");
-          prevWishStatuses.set(o.order_id, o.status);
+        prevWishStatuses.set(o.order_id, o.status);
+      }
+
+      for (const o of lastSourceData.my_carrier_orders) {
+        const prev = prevSantaDeliveryStatuses.get(o.order_id);
+        if (prev && prev !== o.status) {
+          const wisherName = o.receiver_display_name || o.receiver_id || "Wisher";
+          if (o.status === "CANCELLED") {
+            showBigEventPopup({
+              icon: "❌",
+              title: `${wisherName} cancelled before billing`,
+              subtitle: `${o.food} was removed from your active delivery.`,
+              tone: "crimson",
+              chime: "alert",
+            });
+          } else if (o.status === "CANCEL_REQUESTED") {
+            showBigEventPopup({
+              icon: "⚠️",
+              title: `${wisherName} requested mutual cancel`,
+              subtitle: "Approve or reject inside My Active Delivery.",
+              tone: "crimson",
+              chime: "alert",
+            });
+          }
         }
+        prevSantaDeliveryStatuses.set(o.order_id, o.status);
       }
 
       cancellation.update(activeAll);
@@ -1986,7 +2182,7 @@
       badgeEl.textContent = String(totalActive);
 
       const santas = lastReceiverData.active_sources || [];
-      document.getElementById("activeSantasCount").textContent = `${santas.length} active`;
+      document.getElementById("activeSantasCount").textContent = `${santas.length} active right now`;
       document.getElementById("activeSantasList").innerHTML = !santas.length
         ? `<div class="sr-empty">No Santas active right now — post a wish and someone heading out will see it!</div>`
         : santas.map((s) => `
@@ -2058,6 +2254,16 @@
       }
 
       const openWishes = (lastSourceData.open_orders || []).filter((o) => o.status === "OPEN" && !offers.has(o.order_id));
+      if (prevOpenWishCount !== null && openWishes.length > prevOpenWishCount && src && src.active) {
+        showBigEventPopup({
+          icon: "✨",
+          title: "New wish posted nearby!",
+          subtitle: `${openWishes[0].food} · ${openWishes[0].canteen} → ${openWishes[0].location}`,
+          tone: "gold",
+          chime: "offer",
+        });
+      }
+      prevOpenWishCount = openWishes.length;
       document.getElementById("openWishesCount").textContent = `${openWishes.length} waiting`;
       const oBox = document.getElementById("santaOpenWishesList");
       if (!openWishes.length) {

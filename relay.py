@@ -2238,7 +2238,13 @@ class RelayEngine:
         old_state = order.status
         order.status = STATE_DELIVERED
         order.delivered_at = self.now
-        self._detach_order_from_source(order, order.source_id)
+        old_source_id = order.source_id
+        self._detach_order_from_source(order, old_source_id)
+        if old_source_id and old_source_id in self.sources:
+            src_obj = self.sources[old_source_id]
+            if not src_obj.active_order_ids:
+                src_obj.active = False
+                src_obj.updated_at = self.now
 
         self.students[order.carrier_id]._completed_as_s += 1
         self.students[order.receiver_id]._completed_as_r += 1
