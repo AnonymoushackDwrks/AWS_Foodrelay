@@ -564,6 +564,32 @@ def handle_event(
                 note=body.get("note", ""),
             )
             payload = {"ok": True, "order_id": order.order_id, "status": order.status}
+        elif path == "/api/orders/alive-ping":
+            order = engine.ping_santa_alive(
+                receiver_id=body.get("receiver_id", ""),
+                order_id=body.get("order_id", ""),
+            )
+            payload = {
+                "ok": True,
+                "order_id": order.order_id,
+                "status": order.status,
+                "alive_ping_at": order.alive_ping_at,
+                "alive_hard_deadline": order.alive_hard_deadline(),
+                "alive_hard_deadline_hhmm": order.to_dict()["alive_hard_deadline_hhmm"],
+            }
+        elif path == "/api/orders/alive-ack":
+            order = engine.ack_santa_alive(
+                carrier_id=body.get("carrier_id", ""),
+                order_id=body.get("order_id", ""),
+            )
+            payload = {
+                "ok": True,
+                "order_id": order.order_id,
+                "status": order.status,
+                "alive_ack_at": order.alive_ack_at,
+                "alive_hard_deadline": order.alive_hard_deadline(),
+                "alive_hard_deadline_hhmm": order.to_dict()["alive_hard_deadline_hhmm"],
+            }
         elif path == "/api/orders/cancel-rate":
             penalty_points = body.get("penalty_points")
             if isinstance(penalty_points, str) and penalty_points.isdigit():
