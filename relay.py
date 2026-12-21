@@ -57,10 +57,6 @@ STATE_CANCEL_REQUESTED = "CANCEL_REQUESTED"
 STATE_CANCELLED = "CANCELLED"
 STATE_CANCELLED_MUTUAL = "CANCELLED_MUTUAL"
 STATE_EXPIRED = "EXPIRED"
-
-ALIVE_MIN_X_MINUTES = 5
-ALIVE_HARD_CAP_MINUTES = 120
-ALIVE_GHOST_FAULT_WEIGHT = 3
 STATE_MANUAL_REVIEW = "MANUAL_REVIEW"
 
 ACTIVE_ORDER_STATES = {
@@ -68,6 +64,7 @@ ACTIVE_ORDER_STATES = {
     STATE_BILLED,
     STATE_DELIVERING,
     STATE_CANCEL_REQUESTED,
+    STATE_MANUAL_REVIEW,
 }
 SLOT_HOLDING_STATES = {STATE_ACCEPTED, STATE_BILLED, STATE_DELIVERING, STATE_CANCEL_REQUESTED}
 IDENTITY_REVEALED_STATES = {
@@ -78,7 +75,7 @@ IDENTITY_REVEALED_STATES = {
     STATE_CANCELLED_MUTUAL,
     STATE_MANUAL_REVIEW,
 }
-TERMINAL_ORDER_STATES = {STATE_DELIVERED, STATE_CANCELLED, STATE_CANCELLED_MUTUAL, STATE_EXPIRED, STATE_MANUAL_REVIEW}
+TERMINAL_ORDER_STATES = {STATE_DELIVERED, STATE_CANCELLED, STATE_CANCELLED_MUTUAL, STATE_EXPIRED}
 
 
 class RelayError(ValueError):
@@ -550,27 +547,7 @@ class Order:
     wait_id: str | None = None
     accumulated_wait_minutes: int = 0
     retry_count: int = 0
-    # 2x -> 3x "Are You Alive?" post-billing heartbeat metadata
-    alive_ping_at: int | None = None
-    alive_ping_by: str | None = None
-    alive_ack_at: int | None = None
-    expired_by: str | None = None
     messages: list[dict[str, Any]] = field(default_factory=list)
-
-    def alive_x_minutes(self) -> int:
-        if self.billed_at is None or self.expected_delivery_time is None:
-            return ALIVE_MIN_X_MINUTES
-        return max(int(self.expected_delivery_time - self.billed_at), ALIVE_MIN_X_MINUTES)
-
-    def alive_unlock_at(self) -> int | None:
-        if self.billed_at is None:
-            return None
-        return int(self.billed_at + 2 * self.alive_x_minutes())
-
-    def alive_hard_deadline(self) -> int | None:
-        if self.billed_at is None:
-            return None
-        return int(self.billed_at + min(3 * self.alive_x_minutes(), ALIVE_HARD_CAP_MINUTES))
 
     def to_dict(
         self,
@@ -648,17 +625,6 @@ class Order:
             "wait_id": self.wait_id,
             "accumulated_wait_minutes": self.accumulated_wait_minutes,
             "retry_count": self.retry_count,
-            "alive_x_minutes": self.alive_x_minutes() if self.billed_at is not None else None,
-            "alive_unlock_at": self.alive_unlock_at(),
-            "alive_unlock_at_hhmm": format_hhmm(self.alive_unlock_at()),
-            "alive_hard_deadline": self.alive_hard_deadline(),
-            "alive_hard_deadline_hhmm": format_hhmm(self.alive_hard_deadline()),
-            "alive_ping_at": self.alive_ping_at,
-            "alive_ping_at_hhmm": format_hhmm(self.alive_ping_at),
-            "alive_ping_by": self.alive_ping_by,
-            "alive_ack_at": self.alive_ack_at,
-            "alive_ack_at_hhmm": format_hhmm(self.alive_ack_at),
-            "expired_by": self.expired_by,
             "messages": list(self.messages) if include_messages else [],
             **thermal,
             "can_cancel": self.status in {STATE_OPEN, STATE_OFFERED, STATE_ACCEPTED},
@@ -724,10 +690,6 @@ class Order:
             "wait_id": self.wait_id,
             "accumulated_wait_minutes": self.accumulated_wait_minutes,
             "retry_count": self.retry_count,
-            "alive_ping_at": self.alive_ping_at,
-            "alive_ping_by": self.alive_ping_by,
-            "alive_ack_at": self.alive_ack_at,
-            "expired_by": self.expired_by,
             "messages": [dict(m) for m in self.messages],
         }
 
@@ -783,10 +745,6 @@ class Order:
             wait_id=data.get("wait_id"),
             accumulated_wait_minutes=int(data.get("accumulated_wait_minutes", 0)),
             retry_count=int(data.get("retry_count", 0)),
-            alive_ping_at=data.get("alive_ping_at"),
-            alive_ping_by=data.get("alive_ping_by"),
-            alive_ack_at=data.get("alive_ack_at"),
-            expired_by=data.get("expired_by"),
             messages=[dict(m) for m in data.get("messages", [])],
         )
 
@@ -1257,12 +1215,6 @@ class RelayEngine:
                         candidates.append((order.unaccepted_deadline, 1, "ORDER_UNACCEPTED_EXPIRED", order.order_id))
                     elif order.latest_delivery < target_time:
                         candidates.append((order.latest_delivery + 1, 1, "ORDER_EXPIRED", order.order_id))
-            # 4) Post-billing 3x hard ceiling (capped at ALIVE_HARD_CAP_MINUTES) so ghosted orders never hang forever
-            for order in self.orders.values():
-                if order.status in {STATE_BILLED, STATE_DELIVERING, STATE_CANCEL_REQUESTED} and order.billed_at is not None:
-                    hard_dl = order.alive_hard_deadline()
-                    if hard_dl is not None and hard_dl <= target_time:
-                        candidates.append((hard_dl, 2, "ALIVE_HARD_TIMEOUT", order.order_id))
 
             if not candidates:
                 break
@@ -1349,50 +1301,6 @@ class RelayEngine:
                             f"{oid} expired — no Santa accepted within 5 min. "
                             f"Available to retry in Past Activity."
                         ),
-                    )
-                )
-            elif kind == "ALIVE_HARD_TIMEOUT":
-                old_status = order.status
-                old_source_id = order.source_id
-                old_carrier_id = order.carrier_id
-                old_batch_id = order.batch_id
-                self._detach_order_from_source(order, old_source_id)
-                order.status = STATE_EXPIRED
-                order.cancelled_at = event_time
-                order.otp = None
-                if order.alive_ack_at is not None:
-                    order.expired_by = "ALIVE_TIMEOUT"
-                    order.cancel_reason = "Expired after 3x ETA grace window (Santa responded alive, no OTP)."
-                    action_name = "ORDER_EXPIRED_ALIVE_TIMEOUT"
-                    msg = (
-                        f"{oid} expired at 3x ETA after Santa {old_carrier_id} confirmed alive. "
-                        f"Zero honor penalty."
-                    )
-                else:
-                    order.expired_by = "SANTA_GHOSTED"
-                    if old_carrier_id and old_carrier_id in self.students:
-                        self.students[old_carrier_id]._faults_as_s += ALIVE_GHOST_FAULT_WEIGHT
-                    order.cancel_reason = (
-                        "Expired — Santa did not respond to alive check before 3x ETA "
-                        f"(+{ALIVE_GHOST_FAULT_WEIGHT} honor fault penalty)."
-                    )
-                    action_name = "ORDER_EXPIRED_SANTA_GHOSTED"
-                    msg = (
-                        f"{oid} expired — Santa {old_carrier_id} did not respond before 3x ETA. "
-                        f"Heavy honor penalty (+{ALIVE_GHOST_FAULT_WEIGHT} faults) applied."
-                    )
-                triggered.append(
-                    self._log_event(
-                        actor="SYSTEM",
-                        action=action_name,
-                        ok=True,
-                        order_id=oid,
-                        source_id=old_source_id,
-                        batch_id=old_batch_id,
-                        from_state=old_status,
-                        to_state=STATE_EXPIRED,
-                        at_time=event_time,
-                        message=msg,
                     )
                 )
             elif kind == "ORDER_EXPIRED":
@@ -2593,104 +2501,6 @@ class RelayEngine:
                 f"{student.student_id} reverted the cancellation request on {order.order_id}"
                 + (f" ({clean_note})" if clean_note else "")
                 + f". Order restored to {restored_state}; OTP & handoff remain active."
-            ),
-        )
-        return order
-
-    def ping_santa_alive(self, receiver_id: str, order_id: str) -> Order:
-        """Wisher triggers 'Are You Alive?' check on a BILLED/DELIVERING order once t >= 2x ETA."""
-        self._process_expiries_up_to(self.now)
-        student = self._require_student(receiver_id)
-        order = self._require_order(order_id)
-        if student.student_id != order.receiver_id:
-            self._fail(
-                student.student_id,
-                "ALIVE_PING",
-                f"Only receiver {order.receiver_id} can send an alive check for {order.order_id}.",
-                order_id=order.order_id,
-            )
-        if order.status not in {STATE_BILLED, STATE_DELIVERING, STATE_CANCEL_REQUESTED} or order.billed_at is None:
-            self._fail(
-                student.student_id,
-                "ALIVE_PING",
-                f"Alive check is only available for billed/delivering orders (status is {order.status}).",
-                order_id=order.order_id,
-            )
-        unlock_at = order.alive_unlock_at()
-        if unlock_at is not None and self.now < unlock_at:
-            remaining = unlock_at - self.now
-            self._fail(
-                student.student_id,
-                "ALIVE_PING",
-                f"Alive check unlocks at 2x ETA ({format_hhmm(unlock_at)} — {remaining} min remaining).",
-                order_id=order.order_id,
-            )
-        if order.alive_ping_at is not None:
-            self._fail(
-                student.student_id,
-                "ALIVE_PING",
-                f"Alive check already sent at {format_hhmm(order.alive_ping_at)}. Waiting for Santa until {format_hhmm(order.alive_hard_deadline())}.",
-                order_id=order.order_id,
-            )
-        order.alive_ping_at = self.now
-        order.alive_ping_by = student.student_id
-        self._log_event(
-            actor=student.student_id,
-            action="ALIVE_PING_SENT",
-            ok=True,
-            order_id=order.order_id,
-            source_id=order.source_id,
-            batch_id=order.batch_id,
-            from_state=order.status,
-            to_state=order.status,
-            message=(
-                f"{student.student_id} pinged Santa {order.carrier_id} (Are You Alive?) on {order.order_id}. "
-                f"Respond before {format_hhmm(order.alive_hard_deadline())} to avoid heavy honor penalty."
-            ),
-        )
-        return order
-
-    def ack_santa_alive(self, carrier_id: str, order_id: str) -> Order:
-        """Santa confirms they are still delivering, unlocking the grace window up to 3x ETA."""
-        self._process_expiries_up_to(self.now)
-        student = self._require_student(carrier_id)
-        order = self._require_order(order_id)
-        if student.student_id != order.carrier_id:
-            self._fail(
-                student.student_id,
-                "ALIVE_ACK",
-                f"Only carrier {order.carrier_id} can confirm alive status for {order.order_id}.",
-                order_id=order.order_id,
-            )
-        if order.status not in {STATE_BILLED, STATE_DELIVERING, STATE_CANCEL_REQUESTED} or order.billed_at is None:
-            self._fail(
-                student.student_id,
-                "ALIVE_ACK",
-                f"Order {order.order_id} is not active post-billing (status is {order.status}).",
-                order_id=order.order_id,
-            )
-        if order.alive_ping_at is None:
-            self._fail(
-                student.student_id,
-                "ALIVE_ACK",
-                f"No pending alive check on {order.order_id}.",
-                order_id=order.order_id,
-            )
-        if order.alive_ack_at is not None:
-            return order
-        order.alive_ack_at = self.now
-        self._log_event(
-            actor=student.student_id,
-            action="ALIVE_ACK_RECEIVED",
-            ok=True,
-            order_id=order.order_id,
-            source_id=order.source_id,
-            batch_id=order.batch_id,
-            from_state=order.status,
-            to_state=order.status,
-            message=(
-                f"Santa {student.student_id} confirmed alive on {order.order_id}. "
-                f"Grace window active until 3x ETA ({format_hhmm(order.alive_hard_deadline())})."
             ),
         )
         return order

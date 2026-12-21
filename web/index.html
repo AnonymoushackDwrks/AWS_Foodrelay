@@ -1870,25 +1870,10 @@
           </div>
         `;
       } else if (["BILLED", "DELIVERING", "CANCEL_REQUESTED"].includes(o.status)) {
-        const nowMin = Number(lastReceiverData?.now ?? lastSourceData?.now ?? 0);
-        const unlockAt = Number(o.alive_unlock_at);
-        const canPing = Number.isFinite(unlockAt) && nowMin >= unlockAt;
-        const minsLeft = Number.isFinite(unlockAt) ? Math.max(0, unlockAt - nowMin) : 0;
-        let aliveBox = "";
-        if (o.alive_ack_at != null) {
-          aliveBox = `<div class="lock-note" style="margin-top:8px;border-color:rgba(33,160,104,0.5);color:#86efac;">✅ Santa confirmed alive at <strong>${esc(o.alive_ack_at_hhmm)}</strong> · auto-expires at <strong>${esc(o.alive_hard_deadline_hhmm)}</strong> (3× ETA) if no OTP.</div>`;
-        } else if (o.alive_ping_at != null) {
-          aliveBox = `<div class="delay-note" style="margin-top:8px;">👋 Live Santa Check sent at <strong>${esc(o.alive_ping_at_hhmm)}</strong> · waiting for Santa before <strong>${esc(o.alive_hard_deadline_hhmm)}</strong> (3× ETA).</div>`;
-        } else if (canPing) {
-          aliveBox = `<div class="row" style="margin-top:8px;"><button type="button" class="warn sm" data-alive-ping="${esc(o.order_id)}">👋 Live Santa Check (Are You Alive?)</button><span class="muted" style="font-size:11px;">Unlocks expiry protection until ${esc(o.alive_hard_deadline_hhmm || "3× ETA")}</span></div>`;
-        } else if (o.alive_unlock_at_hhmm) {
-          aliveBox = `<div class="row" style="margin-top:8px;"><button type="button" class="sm ghost" disabled>🔒 Live Santa Check</button><span class="muted" style="font-size:11px;">Unlocks at <strong>${esc(o.alive_unlock_at_hhmm)}</strong> (2× ETA${minsLeft > 0 ? ` · in ${minsLeft}m` : ""})</span></div>`;
-        }
         body = `
           <div class="lock-note">
             🔒 Bought${o.bill_ref ? ` (${esc(o.bill_ref)})` : ""} · ETA <strong>${esc(o.expected_delivery_time_hhmm || "Soon")}</strong> · <strong>${esc(partnerName)}</strong> <span class="mono">${esc(o.carrier_contact || "")}</span>
           </div>
-          ${aliveBox}
           <div class="row" style="justify-content:space-between; align-items:flex-end;">
             ${otpMarkup}
             ${cancellation.render(o.order_id)}
@@ -1947,24 +1932,11 @@
         `;
       } else if (["BILLED", "DELIVERING", "CANCEL_REQUESTED"].includes(o.status)) {
         const canDeliver = o.status === "BILLED" || (o.status === "CANCEL_REQUESTED" && o.cancel_pre_state === "BILLED");
-        let santaAliveBanner = "";
-        if (o.alive_ping_at != null && o.alive_ack_at == null) {
-          santaAliveBanner = `
-            <div class="delay-note" style="margin-top:8px;border-color:rgba(245,196,81,0.7);">
-              <strong>👋 Wisher asks: Are you still delivering?</strong> Respond before <strong>${esc(o.alive_hard_deadline_hhmm)}</strong> to avoid a heavy honor penalty!
-              <div class="row" style="margin-top:6px;">
-                <button type="button" class="primary sm" data-alive-ack="${esc(o.order_id)}">✅ I'm Still Coming (Grace to 3× ETA)</button>
-              </div>
-            </div>`;
-        } else if (o.alive_ack_at != null) {
-          santaAliveBanner = `<div class="lock-note" style="margin-top:8px;border-color:rgba(33,160,104,0.5);color:#86efac;">✅ Alive confirmed at ${esc(o.alive_ack_at_hhmm)} · enter OTP before <strong>${esc(o.alive_hard_deadline_hhmm)}</strong>.</div>`;
-        }
         controls = `
           <div class="divider"></div>
           <div class="lock-note">
             🔒 Bought · ETA <strong>${esc(o.expected_delivery_time_hhmm || "—")}</strong>
           </div>
-          ${santaAliveBanner}
           <div class="row">
             ${canDeliver ? `<button type="button" class="primary sm" data-delivering="${esc(o.order_id)}">On My Way</button>` : ""}
             <input data-otp-input="${esc(o.order_id)}" placeholder="4-digit code" maxlength="4" style="width:130px;" />
@@ -2067,20 +2039,6 @@
     }
 
     function wireWishActions(container) {
-      container.querySelectorAll("[data-alive-ping]").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          const oid = btn.dataset.alivePing;
-          btn.disabled = true;
-          try {
-            const res = await apiPost("/api/orders/alive-ping", { receiver_id: session.student_id, order_id: oid });
-            showToast(`Live Santa Check sent! Auto-expires at ${res.alive_hard_deadline_hhmm || "3× ETA"} if unanswered.`);
-            pollAll();
-          } catch (err) {
-            btn.disabled = false;
-            showToast(err.message, true);
-          }
-        });
-      });
       container.querySelectorAll("[data-wish-cancel]").forEach((btn) => {
         btn.addEventListener("click", () => {
           const oid = btn.dataset.wishCancel;
@@ -2103,20 +2061,6 @@
 
     function wireSantaActions(container) {
       wireChecklistBoxes(container);
-      container.querySelectorAll("[data-alive-ack]").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          const oid = btn.dataset.aliveAck;
-          btn.disabled = true;
-          try {
-            const res = await apiPost("/api/orders/alive-ack", { carrier_id: session.student_id, order_id: oid });
-            showToast(`Alive confirmed! Grace window active until ${res.alive_hard_deadline_hhmm || "3× ETA"}.`);
-            pollAll();
-          } catch (err) {
-            btn.disabled = false;
-            showToast(err.message, true);
-          }
-        });
-      });
       container.querySelectorAll("[data-accept-wish]").forEach((btn) => {
         btn.addEventListener("click", async () => {
           const oid = btn.dataset.acceptWish;
